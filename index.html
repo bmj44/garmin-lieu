@@ -1,0 +1,162 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14524a">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Mes sorties par lieu</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#f4f7f6;color:#1d2b2a}
+ header{background:#14524a;color:#fff;padding:.8rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+ h1{font-size:1.15rem;margin:0}
+ main{max-width:56rem;margin:0 auto;padding:1rem}
+ input,select,button{font:inherit;padding:.55rem .7rem;border:1px solid #9bb0ad;border-radius:8px;background:#fff;color:inherit}
+ button{cursor:pointer}
+ button.main{background:#14524a;color:#fff;border-color:#14524a}
+ header button{background:transparent;color:#fff;border-color:#8fb5af}
+ :focus-visible{outline:3px solid #e0a100}
+ .row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}
+ .row>*{flex:1 1 9rem}.row .wide{flex:2 1 14rem}
+ label{display:flex;flex-direction:column;font-size:.85rem;color:#4b615e;gap:.15rem}
+ .chips button{flex:0 0 auto;padding:.3rem .7rem;font-size:.9rem;border-radius:99px}
+ .tabs{display:flex;gap:.5rem;margin:.8rem 0}.tabs button{flex:1}
+ .tabs button[aria-pressed=true]{background:#14524a;color:#fff;border-color:#14524a}
+ #info{color:#4b615e;margin:.4rem 0}
+ ul{list-style:none;margin:0;padding:0}
+ li{background:#fff;border:1px solid #dbe5e3;border-radius:10px;padding:.65rem .8rem;margin-bottom:.5rem;display:flex;justify-content:space-between;gap:1rem}
+ li b{color:#14524a}
+ li small{display:block;color:#4b615e}
+ .r{text-align:right;white-space:nowrap}
+ #map{height:65vh;border-radius:10px;border:1px solid #dbe5e3;display:none}
+ .hide{display:none!important}
+ .help{background:#fff;border:1px solid #dbe5e3;border-radius:10px;padding:1rem}
+ .help ol{padding-left:1.2rem;margin:.5rem 0}
+ footer{margin-top:1.5rem;text-align:center}footer button{font-size:.85rem;color:#4b615e}
+</style></head><body>
+<header><h1>Mes sorties par lieu</h1><button id="imp">Importer</button></header>
+<input id="file" type="file" multiple accept=".fit,.gpx,.json,.zip" class="hide">
+<main>
+ <section id="empty" class="help hide"><b>Aucune sortie pour l’instant.</b>
+  <ol><li>Demande l’export de tes données sur ton compte Garmin (Gestion des données, Exporter vos données).</li>
+  <li>Décompresse le ZIP et repère le fichier <code>…summarizedActivities.json</code> (dossier DI_CONNECT).</li>
+  <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li></ol>
+  <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
+ <section id="app" class="hide">
+  <div class="row"><input id="q" class="wide" type="search" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu">
+   <select id="type" aria-label="Sport"><option value="">Tous les sports</option></select></div>
+  <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
+  <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
+  <div class="tabs"><button id="tl" aria-pressed="true">Liste</button><button id="tm" aria-pressed="false">Carte</button></div>
+  <ul id="list"></ul><div id="map"></div>
+ </section>
+ <div id="info" role="status"></div>
+ <footer><button id="clear" class="hide">Effacer toutes les données de cet appareil</button></footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="core.js"></script>
+<script>
+const {parseFit,parseGarminJson,parseGpx,label}=GarminCore;
+const $=id=>document.getElementById(id);
+const LS={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
+const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
+const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let acts=LS.get('g_acts',[]),geo=LS.get('g_geo',{}),view='list',map,layer;
+const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
+
+/* ---- Lieu : communes françaises (geo.api.gouv.fr), sinon OpenStreetMap (Nominatim) ---- */
+let nomLock=Promise.resolve();
+function nominatim(lat,lng){
+ const run=nomLock.then(async()=>{
+  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=fr&lat=${lat}&lon=${lng}`);
+  const a=(await r.json()).address||{}; await sleep(1100);
+  return [a.city||a.town||a.village||a.municipality||a.county||null,a.postcode||'',null,a.state||a.county||null,a.country||null]});
+ nomLock=run.catch(()=>{});return run}
+async function geocode(lat,lng){
+ const k=lat.toFixed(3)+','+lng.toFixed(3); if(geo[k])return geo[k];
+ try{const r=await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lng}&fields=nom,codesPostaux,departement&format=json`);
+  if(!r.ok)return null;const c=(await r.json())[0];
+  if(c)return geo[k]=[c.nom,(c.codesPostaux||[]).join(' '),c.departement.code,c.departement.nom,'France'];
+  return geo[k]=await nominatim(lat,lng)}catch{return null}}
+async function placeAll(){
+ const todo=acts.filter(a=>!a.g);let i=0,n=0;
+ const worker=async()=>{while(i<todo.length){const a=todo[i++],g=await geocode(a.lat,a.lng);
+  if(g){[a.c,a.cp,a.dc,a.dn,a.p]=g;a.g=1}
+  if(++n%10==0){info(`Recherche des lieux… ${n}/${todo.length}`);save()}}};
+ await Promise.all([worker(),worker(),worker(),worker()]);save()}
+
+/* ---- Import ---- */
+const key=ts=>Math.floor(ts/10);
+async function handle(name,buf,out,depth){
+ name=name.toLowerCase();
+ if(name.endsWith('.fit')){const r=parseFit(buf);if(r)out.push({...r,src:'f'})}
+ else if(name.endsWith('.gpx')){const r=parseGpx(new TextDecoder().decode(buf));if(r)out.push({...r,src:'f'})}
+ else if(name.endsWith('.json')){parseGarminJson(new TextDecoder().decode(buf)).forEach(r=>out.push({...r,src:'j'}))}
+ else if(name.endsWith('.zip')&&depth<3){
+  const z=await JSZip.loadAsync(buf);
+  for(const e of Object.values(z.files)){ if(e.dir||!/summarizedactivities.*\.json$|\.fit$|\.gpx$|\.zip$/i.test(e.name))continue;
+   try{await handle(e.name,await e.async('arraybuffer'),out,depth+1)}catch{}}}}
+async function importFiles(files){
+ const found=[];$('imp').disabled=true;
+ for(const f of files){info('Lecture de '+f.name+'…');try{await handle(f.name,await f.arrayBuffer(),found,0)}catch(e){info('Fichier illisible : '+f.name)}}
+ const idx=new Map(acts.map(a=>[key(a.ts),a]));let added=0,skipped=0;
+ for(const r of found){
+  if(r.lat==null||r.lng==null){skipped++;continue}
+  const ex=idx.get(key(r.ts));
+  if(ex){if(r.src==='j'&&ex.src!=='j'){ex.n=r.name;ex.t=r.sport;ex.km=r.km;ex.s=r.s;ex.src='j'}skipped++;continue}
+  const a={ts:r.ts,n:r.name||null,t:r.sport,km:r.km,s:r.s,lat:r.lat,lng:r.lng,src:r.src};
+  acts.push(a);idx.set(key(r.ts),a);added++}
+ save();boot();
+ info(`${added} sortie(s) ajoutée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). Recherche des lieux…`);
+ await placeAll();$('imp').disabled=false;types();render();
+ info(`${added} sortie(s) ajoutée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). `+$('info').textContent)}
+
+/* ---- Recherche, liste, carte ---- */
+function types(){const cur=$('type').value,t=[...new Set(acts.map(a=>label(a.t)))].sort();
+ $('type').innerHTML='<option value="">Tous les sports</option>'+t.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
+function filtered(){
+ const q=norm($('q').value),ty=$('type').value,
+  f=$('from').value?Date.parse($('from').value)/1000:0, t=$('to').value?Date.parse($('to').value)/1000+86399:1e12;
+ return acts.filter(a=>a.ts>=f&&a.ts<=t&&(!ty||label(a.t)===ty)&&(!q||(/^\d+$/.test(q)
+  ?(a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q)))
+  :(norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q))))).sort((a,b)=>b.ts-a.ts)}
+function render(){
+ const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
+ info(r.length?`${r.length} sortie(s), ${km.toFixed(1)} km au total`:(acts.length?'Aucune sortie pour ces critères.':''));
+ $('list').innerHTML=r.slice(0,300).map(a=>`<li><div><b>${esc(a.n||label(a.t))}</b>
+  <small>${esc(a.c||(a.g?'Lieu inconnu':'Lieu en cours de recherche'))} ${esc((a.cp||'').split(' ')[0])}</small>
+  <small>${a.dc?esc(a.dn)+' ('+esc(a.dc)+')':esc([a.dn,a.p].filter(Boolean).join(', '))}</small></div>
+  <div class="r">${a.km} km<small>${hm(a.s)}</small><small>${fd(a.ts)}</small></div></li>`).join('');
+ if(r.length>300)$('list').insertAdjacentHTML('beforeend','<li>Affichage limité aux 300 plus récentes : précise ta recherche.</li>');
+ if(view==='map')drawMap(r)}
+function drawMap(r){
+ if(!map){map=L.map('map',{preferCanvas:true});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);layer=L.layerGroup().addTo(map)}
+ layer.clearLayers();
+ r.forEach(a=>L.circleMarker([a.lat,a.lng],{radius:6,color:'#14524a',fillColor:'#e0a100',fillOpacity:.85,weight:2})
+  .bindPopup(`<b>${esc(a.n||label(a.t))}</b><br>${fd(a.ts)}, ${a.km} km, ${hm(a.s)}<br>${esc(a.c||'')}`).addTo(layer));
+ map.invalidateSize();
+ if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5)}
+function setView(v){view=v;$('map').style.display=v==='map'?'block':'none';$('list').classList.toggle('hide',v==='map');
+ $('tl').setAttribute('aria-pressed',v==='list');$('tm').setAttribute('aria-pressed',v==='map');render()}
+function period(p){const n=new Date(),iso=d=>d.toISOString().slice(0,10);
+ if(p==='year'){$('from').value=n.getFullYear()+'-01-01';$('to').value=iso(n)}
+ else if(p==='12m'){const d=new Date(n);d.setFullYear(d.getFullYear()-1);$('from').value=iso(d);$('to').value=iso(n)}
+ else{$('from').value='';$('to').value=''}render()}
+function boot(){const has=acts.length>0;
+ $('empty').classList.toggle('hide',has);$('app').classList.toggle('hide',!has);$('clear').classList.toggle('hide',!has);
+ if(has){types();render()}}
+
+let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
+['type','from','to'].forEach(i=>$(i).onchange=render);
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.p));
+$('tl').onclick=()=>setView('list');$('tm').onclick=()=>setView('map');
+$('imp').onclick=$('imp2').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
+$('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo={};save();boot();info('')}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+boot();placeAll().then(()=>{types();render()});
+</script></body></html>
