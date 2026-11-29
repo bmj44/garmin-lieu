@@ -4,12 +4,13 @@
   const LABELS = {running:'Course à pied',trail_running:'Trail',treadmill_running:'Tapis de course',cycling:'Vélo',
     road_biking:'Vélo de route',mountain_biking:'VTT',gravel_cycling:'Gravel',indoor_cycling:'Vélo en salle',
     walking:'Marche',hiking:'Randonnée',lap_swimming:'Natation',open_water_swimming:'Natation en eau libre',
-    swimming:'Natation',rowing:'Aviron',training:'Entraînement',fitness_equipment:'Cardio',other:'Autre'};
+    swimming:'Natation',rowing:'Aviron',resort_skiing:'Ski alpin',soccer:'Football',basketball:'Basket',
+    tennis:'Tennis',paddling:'Pagaie',stand_up_paddleboarding:'Paddle',kayaking:'Kayak',mobility:'Mobilité',training:'Entraînement',fitness_equipment:'Cardio',other:'Autre'};
   const FIT_SPORT = {0:'other',1:'running',2:'cycling',4:'fitness_equipment',5:'swimming',10:'training',11:'walking',15:'rowing',17:'hiking'};
   const SIZE = {0:1,1:1,2:1,3:2,4:2,5:4,6:4,10:1,11:2,12:4};
 
   function label(k) {
-    k = String(k || 'other').toLowerCase();
+    k = String(k || 'other').toLowerCase().replace(/_v\d+$/, '');
     return LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ');
   }
 
@@ -97,7 +98,7 @@
       if (typeof ts !== 'number' || !isFinite(ts)) return;
       if (ts > 1e11) ts = ts / 1000;
       let dur = o.duration != null ? o.duration : (o.movingDuration != null ? o.movingDuration : o.elapsedDuration);
-      dur = dur > 200000 ? dur / 1000 : (dur || 0);
+      dur = (dur || 0) / 1000;                                 // export Garmin : durées en millisecondes
       let dist = o.distance || 0;
       const cm = dur && dist / dur > 30;                       // plus de 30 m/s : c'était des centimètres
       dist = cm ? dist / 100 : dist;
@@ -109,7 +110,7 @@
         km: Math.round(dist / 10) / 100, name: o.name || null,
         asc: elev(o.elevationGain), desc: elev(o.elevationLoss),
         hr: num(o.avgHr) && Math.round(o.avgHr), hrmax: num(o.maxHr) && Math.round(o.maxHr),
-        cal: num(o.calories) && Math.round(o.calories)});
+        cal: num(o.calories) && Math.round(o.calories / 4.184)});   // l'export donne des kilojoules
     }
     (function walk(o) {
       if (Array.isArray(o)) return o.forEach(walk);
