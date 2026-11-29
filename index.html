@@ -31,6 +31,14 @@
  .hide{display:none!important}
  .help{background:#fff;border:1px solid #dbe5e3;border-radius:10px;padding:1rem}
  .help ol{padding-left:1.2rem;margin:.5rem 0}
+ li[data-ts]{cursor:pointer}
+ dialog{border:1px solid #dbe5e3;border-radius:12px;padding:1rem;max-width:34rem;width:calc(100% - 2rem);color:#1d2b2a}
+ dialog::backdrop{background:rgba(0,0,0,.45)}
+ dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem;margin:.6rem 0}
+ dt{color:#4b615e}dd{margin:0;text-align:right}
+ table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.6rem 0}
+ th,td{padding:.25rem .3rem;border-bottom:1px solid #dbe5e3;text-align:right}th:first-child,td:first-child{text-align:left}
+ dialog h2{font-size:1.1rem;margin:0}dialog form{text-align:right}
  footer{margin-top:1.5rem;text-align:center}footer button{font-size:.85rem;color:#4b615e}
 </style></head><body>
 <header><h1>Mes sorties par lieu</h1><button id="imp">Importer</button></header>
@@ -52,6 +60,7 @@
  <div id="info" role="status"></div>
  <footer><button id="clear" class="hide">Effacer toutes les données de cet appareil</button></footer>
 </main>
+<dialog id="dlg"><div id="dbody"></div><form method="dialog"><button class="main">Fermer</button></form></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="core.js"></script>
@@ -90,6 +99,8 @@ async function placeAll(){
 
 /* ---- Import ---- */
 const key=ts=>Math.floor(ts/10);
+const EXTRA=['asc','desc','hr','hrmax','cal','el','laps'];
+const fill=(ex,r)=>{let ch=false;EXTRA.forEach(k=>{if(r[k]!=null&&ex[k]==null){ex[k]=r[k];ch=true}});return ch};
 async function handle(name,buf,out,depth){
  name=name.toLowerCase();
  if(name.endsWith('.fit')){const r=parseFit(buf);if(r)out.push({...r,src:'f'})}
@@ -102,17 +113,47 @@ async function handle(name,buf,out,depth){
 async function importFiles(files){
  const found=[];$('imp').disabled=true;
  for(const f of files){info('Lecture de '+f.name+'…');try{await handle(f.name,await f.arrayBuffer(),found,0)}catch(e){info('Fichier illisible : '+f.name)}}
- const idx=new Map(acts.map(a=>[key(a.ts),a]));let added=0,skipped=0;
+ const idx=new Map(acts.map(a=>[key(a.ts),a]));let added=0,skipped=0,upd=0;
  for(const r of found){
   if(r.lat==null||r.lng==null){skipped++;continue}
   const ex=idx.get(key(r.ts));
-  if(ex){if(r.src==='j'&&ex.src!=='j'){ex.n=r.name;ex.t=r.sport;ex.km=r.km;ex.s=r.s;ex.src='j'}skipped++;continue}
+  if(ex){if(r.src==='j'&&ex.src!=='j'){ex.n=r.name;ex.t=r.sport;ex.km=r.km;ex.s=r.s;ex.src='j'}
+   if(fill(ex,r))upd++;else skipped++;continue}
   const a={ts:r.ts,n:r.name||null,t:r.sport,km:r.km,s:r.s,lat:r.lat,lng:r.lng,src:r.src};
+  EXTRA.forEach(k=>{if(r[k]!=null)a[k]=r[k]});
   acts.push(a);idx.set(key(r.ts),a);added++}
  save();boot();
- info(`${added} sortie(s) ajoutée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). Recherche des lieux…`);
+ info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). Recherche des lieux…`);
  await placeAll();$('imp').disabled=false;types();render();
- info(`${added} sortie(s) ajoutée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). `+$('info').textContent)}
+ info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). `+$('info').textContent)}
+
+/* ---- Fiche détaillée ---- */
+const RUN=/running|walking|hiking/;
+const pace=(s,km)=>{const sp=s/km,m=Math.floor(sp/60),r=Math.round(sp%60);return r===60?`${m+1}:00`:`${m}:${String(r).padStart(2,'0')}`};
+const ms=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+function openDetail(ts){
+ const a=acts.find(x=>x.ts===ts);if(!a)return;
+ const run=RUN.test(a.t),rows=[];
+ rows.push(['Date',new Date(a.ts*1000).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'})]);
+ rows.push(['Lieu de départ',[a.c,(a.cp||'').split(/[ -]/)[0]].filter(Boolean).join(' ')+(a.dc?` (${a.dn}, ${a.dc})`:(a.dn||a.p?` (${[a.dn,a.p].filter(Boolean).join(', ')})`:''))]);
+ rows.push(['Distance',a.km+' km']);
+ rows.push([a.el&&a.el>a.s+30?'Temps en mouvement':'Durée',hm(a.s)]);
+ if(a.el&&a.el>a.s+30)rows.push(['Temps écoulé',hm(a.el)]);
+ if(a.km&&a.s)rows.push(run?['Allure moyenne',pace(a.s,a.km)+' /km']:['Vitesse moyenne',(a.km/(a.s/3600)).toFixed(1)+' km/h']);
+ if(a.asc!=null)rows.push(['Dénivelé positif','+'+a.asc+' m']);
+ if(a.desc!=null)rows.push(['Dénivelé négatif','−'+a.desc+' m']);
+ if(a.hr!=null)rows.push(['Fréquence cardiaque moyenne',a.hr+' bpm']);
+ if(a.hrmax!=null)rows.push(['Fréquence cardiaque max',a.hrmax+' bpm']);
+ if(a.cal!=null)rows.push(['Calories',a.cal+' kcal']);
+ let laps='';
+ if(a.laps&&a.laps.length){laps=`<table><thead><tr><th>Tour</th><th>Distance</th><th>Durée</th><th>${run?'Allure':'Vitesse'}</th><th>FC moy.</th></tr></thead><tbody>`+
+  a.laps.map((l,i)=>`<tr><td>${i+1}</td><td>${l[0]!=null?l[0].toFixed(2)+' km':''}</td><td>${l[1]!=null?ms(l[1]):''}</td><td>${l[0]&&l[1]?(run?pace(l[1],l[0]):(l[0]/(l[1]/3600)).toFixed(1)):''}</td><td>${l[2]!=null?l[2]:''}</td></tr>`).join('')+'</tbody></table>'}
+ const poor=a.asc==null&&a.hr==null&&a.cal==null&&!laps;
+ $('dbody').innerHTML=`<h2>${esc(a.n||label(a.t))}</h2><dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${laps}`+
+  (poor?'<p>Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.</p>':'');
+ $('dlg').showModal()}
+$('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(+li.dataset.ts)});
+$('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(+li.dataset.ts)}}});
 
 /* ---- Recherche, liste, carte ---- */
 function types(){const cur=$('type').value,t=[...new Set(acts.map(a=>label(a.t)))].sort();
@@ -126,8 +167,8 @@ function filtered(){
 function render(){
  const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
  info(r.length?`${r.length} sortie(s), ${km.toFixed(1)} km au total`:(acts.length?'Aucune sortie pour ces critères.':''));
- $('list').innerHTML=r.slice(0,300).map(a=>`<li><div><b>${esc(a.n||label(a.t))}</b>
-  <small>${esc(a.c||(a.g?'Lieu inconnu':'Lieu en cours de recherche'))} ${esc((a.cp||'').split(' ')[0])}</small>
+ $('list').innerHTML=r.slice(0,300).map(a=>`<li data-ts="${a.ts}" tabindex="0" role="button"><div><b>${esc(a.n||label(a.t))}</b>
+  <small>${esc(a.c||(a.g?'Lieu inconnu':'Lieu en cours de recherche'))} ${esc((a.cp||'').split(/[ -]/)[0])}</small>
   <small>${a.dc?esc(a.dn)+' ('+esc(a.dc)+')':esc([a.dn,a.p].filter(Boolean).join(', '))}</small></div>
   <div class="r">${a.km} km<small>${hm(a.s)}</small><small>${fd(a.ts)}</small></div></li>`).join('');
  if(r.length>300)$('list').insertAdjacentHTML('beforeend','<li>Affichage limité aux 300 plus récentes : précise ta recherche.</li>');

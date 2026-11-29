@@ -35,6 +35,7 @@
     const hs = dv.getUint8(0), end = Math.min(hs + dv.getUint32(4, true), buf.byteLength);
     const defs = {};
     let p = hs, session = null, rec = null;
+    const laps = [];
     while (p < end) {
       const h = dv.getUint8(p++);
       let local, isDef = false, hasDev = false;
@@ -52,11 +53,12 @@
       }
       const d = defs[local];
       if (!d) break;
-      if ((d.g === 18 && !session) || (d.g === 20 && !(rec && rec.lat != null))) {
+      if ((d.g === 18 && !session) || d.g === 19 || (d.g === 20 && !(rec && rec.lat != null))) {
         const o = {};
         let q = p;
         for (const f of d.fields) { o[f.n] = rd(dv, q, f.s, f.t, d.le); q += f.s; }
         if (d.g === 18) session = o;
+        else if (d.g === 19) laps.push([o[9] != null ? Math.round(o[9] / 100) / 1000 : null, o[8] != null ? Math.round(o[8] / 1000) : null, o[15]]);
         else if (o[0] != null && o[1] != null) rec = {lat: o[0], lng: o[1], ts: o[253]};
         else if (!rec) rec = {lat: null, ts: o[253]};
       }
@@ -74,7 +76,10 @@
       lat: lat != null ? lat * SEMI : null, lng: lng != null ? lng * SEMI : null,
       sport: FIT_SPORT[session[5]] || 'other',
       s: secs != null ? Math.round(secs / 1000) : 0,
-      km: session[9] != null ? Math.round(session[9] / 1000) / 100 : 0   // cm -> km
+      km: session[9] != null ? Math.round(session[9] / 1000) / 100 : 0,   // cm -> km
+      asc: session[22], desc: session[23], hr: session[16], hrmax: session[17], cal: session[11],
+      el: session[7] != null ? Math.round(session[7] / 1000) : undefined,
+      laps: laps.length > 1 ? laps : undefined
     };
   }
 
@@ -94,11 +99,17 @@
       let dur = o.duration != null ? o.duration : (o.movingDuration != null ? o.movingDuration : o.elapsedDuration);
       dur = dur > 200000 ? dur / 1000 : (dur || 0);
       let dist = o.distance || 0;
-      dist = dur && dist / dur > 30 ? dist / 100 : dist;      // plus de 30 m/s : c'était des centimètres
+      const cm = dur && dist / dur > 30;                       // plus de 30 m/s : c'était des centimètres
+      dist = cm ? dist / 100 : dist;
+      const num = x => (typeof x === 'number' && isFinite(x) ? x : undefined);
+      const elev = x => (num(x) === undefined ? undefined : Math.round(cm ? x / 100 : x));
       let t = o.activityType;
       t = t && typeof t === 'object' ? t.typeKey : (t || o.sportType || 'other');
       out.push({ts: Math.round(ts), lat, lng, sport: String(t).toLowerCase(), s: Math.round(dur),
-        km: Math.round(dist / 10) / 100, name: o.name || null});
+        km: Math.round(dist / 10) / 100, name: o.name || null,
+        asc: elev(o.elevationGain), desc: elev(o.elevationLoss),
+        hr: num(o.avgHr) && Math.round(o.avgHr), hrmax: num(o.maxHr) && Math.round(o.maxHr),
+        cal: num(o.calories) && Math.round(o.calories)});
     }
     (function walk(o) {
       if (Array.isArray(o)) return o.forEach(walk);
