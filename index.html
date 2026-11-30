@@ -53,7 +53,7 @@
   <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
  <section id="app" class="hide">
   <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu">
-   <select id="type" aria-label="Sport"><option value="">Tous les sports</option></select></div>
+   <select id="type" aria-label="Sport ou discipline"><option value="">Tous les sports</option></select></div>
   <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
   <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
   <div class="tabs"><button id="tl" aria-pressed="true">Liste</button><button id="tm" aria-pressed="false">Carte</button></div>
@@ -68,7 +68,7 @@
 <script src="core.js"></script>
 <script>
 'use strict';
-const {parseFit,parseGarminJson,parseGpx,label}=GarminCore;
+const {parseFit,parseGarminJson,parseGpx,label,sportGroup}=GarminCore;
 const $=id=>document.getElementById(id);
 const el=(tag,props={},children=[])=>{
  const node=document.createElement(tag);
@@ -256,6 +256,8 @@ function openDetail(ts){
  const a=acts.find(x=>x.ts===ts);if(!a)return;
  const run=RUN.test(a.t),rows=[];
  rows.push(['Date',new Date(a.ts*1000).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'})]);
+ const grp=sportGroup(a.t),lbl=label(a.t);
+ rows.push(['Sport',grp!==lbl?`${grp} — ${lbl}`:lbl]);
  const lieu=[a.c,(a.cp||'').split(/[ -]/)[0]].filter(Boolean).join(' ')+(a.dc?` (${a.dn}, ${a.dc})`:(a.dn||a.p?` (${[a.dn,a.p].filter(Boolean).join(', ')})`:''));
  rows.push(['Lieu de départ',lieu||'Inconnu']);
  rows.push(['Distance',a.km+' km']);
@@ -299,20 +301,51 @@ function openDetail(ts){
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(Number(li.dataset.ts))}}});
 
-/* ---- Recherche, liste, carte ---- */
+/* ---- Recherche, liste, carte avec regroupement par famille de sport ---- */
 function types(){
- const sel=$('type'),cur=sel.value,t=[...new Set(acts.map(a=>label(a.t)))].sort();
- sel.replaceChildren(el('option',{value:'',text:'Tous les sports'}));
- for(const x of t){
-  const opt=el('option',{value:x,text:x});
-  if(x===cur)opt.selected=true;
-  sel.append(opt);
+ const sel=$('type'),cur=sel.value;
+ const groups=new Map();
+ for(const a of acts){
+  const g=sportGroup(a.t);
+  const sub=label(a.t);
+  if(!groups.has(g))groups.set(g,new Set());
+  groups.get(g).add(sub);
  }
+ sel.replaceChildren(el('option',{value:'',text:'Tous les sports'}));
+ const sortedGroups=[...groups.keys()].sort((a,b)=>a==='Autres'?1:b==='Autres'?-1:a.localeCompare(b,'fr'));
+ for(const g of sortedGroups){
+  const subs=[...groups.get(g)].sort((a,b)=>a.localeCompare(b,'fr'));
+  if(subs.length===1&&subs[0]===g){
+   const val='s:'+subs[0];
+   const opt=el('option',{value:val,text:g});
+   if(val===cur)opt.selected=true;
+   sel.append(opt);
+  }else{
+   const og=el('optgroup',{label:g});
+   const allVal='g:'+g;
+   const optAll=el('option',{value:allVal,text:`Tout — ${g}`});
+   if(allVal===cur)optAll.selected=true;
+   og.append(optAll);
+   for(const sub of subs){
+    const subVal='s:'+sub;
+    const optSub=el('option',{value:subVal,text:`↳ ${sub}`});
+    if(subVal===cur)optSub.selected=true;
+    og.append(optSub);
+   }
+   sel.append(og);
+  }
+ }
+}
+function matchSport(a,ty){
+ if(!ty)return true;
+ if(ty.startsWith('g:'))return sportGroup(a.t)===ty.slice(2);
+ if(ty.startsWith('s:'))return label(a.t)===ty.slice(2);
+ return label(a.t)===ty;
 }
 function filtered(){
  const q=norm($('q').value),ty=$('type').value,
   f=$('from').value?Date.parse($('from').value)/1000:0, t=$('to').value?Date.parse($('to').value)/1000+86399:1e12;
- return acts.filter(a=>a.ts>=f&&a.ts<=t&&(!ty||label(a.t)===ty)&&(!q||(/^\d+$/.test(q)
+ return acts.filter(a=>a.ts>=f&&a.ts<=t&&matchSport(a,ty)&&(!q||(/^\d+$/.test(q)
   ?(a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q)))
   :(norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q))))).sort((a,b)=>b.ts-a.ts);
 }

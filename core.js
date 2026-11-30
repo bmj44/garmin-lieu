@@ -3,12 +3,37 @@
   'use strict';
   const SEMI = 180 / 2147483648, FIT_EPOCH = 631065600;
   const LABELS = {
-    running: 'Course à pied', trail_running: 'Trail', treadmill_running: 'Tapis de course', cycling: 'Vélo',
-    road_biking: 'Vélo de route', mountain_biking: 'VTT', gravel_cycling: 'Gravel', indoor_cycling: 'Vélo en salle',
-    walking: 'Marche', hiking: 'Randonnée', lap_swimming: 'Natation', open_water_swimming: 'Natation en eau libre',
-    swimming: 'Natation', rowing: 'Aviron', resort_skiing: 'Ski alpin', soccer: 'Football', basketball: 'Basket',
-    tennis: 'Tennis', paddling: 'Pagaie', stand_up_paddleboarding: 'Paddle', kayaking: 'Kayak',
-    mobility: 'Mobilité', training: 'Entraînement', fitness_equipment: 'Cardio', other: 'Autre'
+    running: 'Course à pied', street_running: 'Course sur route', trail_running: 'Trail',
+    treadmill_running: 'Tapis de course', track_running: 'Piste', ultra_run: 'Ultra-trail',
+    cycling: 'Vélo', road_biking: 'Vélo de route', mountain_biking: 'VTT', gravel_cycling: 'Gravel',
+    indoor_cycling: 'Vélo en salle', virtual_ride: 'Vélo virtuel', e_bike_fitness: 'Vélo électrique',
+    e_bike_mountain: 'VTT électrique', cyclocross: 'Cyclo-cross',
+    walking: 'Marche', casual_walking: 'Marche loisir', speed_walking: 'Marche rapide',
+    hiking: 'Randonnée', mountaineering: 'Alpinisme',
+    lap_swimming: 'Natation en piscine', open_water_swimming: 'Natation en eau libre', swimming: 'Natation',
+    rowing: 'Aviron', indoor_rowing: 'Rameur', paddling: 'Pagaie',
+    stand_up_paddleboarding: 'Paddle', kayaking: 'Kayak', canoeing: 'Canoë',
+    resort_skiing: 'Ski alpin', backcountry_skiing: 'Ski de randonnée', cross_country_skiing: 'Ski de fond',
+    snowboarding: 'Snowboard', snowshoeing: 'Raquettes',
+    soccer: 'Football', basketball: 'Basket', tennis: 'Tennis',
+    mobility: 'Mobilité', training: 'Entraînement', strength_training: 'Musculation',
+    cardio_training: 'Cardio', fitness_equipment: 'Cardio', yoga: 'Yoga', other: 'Autre'
+  };
+  const GROUPS = {
+    running: 'Course à pied', street_running: 'Course à pied', trail_running: 'Course à pied',
+    treadmill_running: 'Course à pied', track_running: 'Course à pied', ultra_run: 'Course à pied',
+    cycling: 'Vélo', road_biking: 'Vélo', mountain_biking: 'Vélo', gravel_cycling: 'Vélo',
+    indoor_cycling: 'Vélo', virtual_ride: 'Vélo', e_bike_fitness: 'Vélo',
+    e_bike_mountain: 'Vélo', cyclocross: 'Vélo',
+    walking: 'Marche & Randonnée', casual_walking: 'Marche & Randonnée', speed_walking: 'Marche & Randonnée',
+    hiking: 'Marche & Randonnée', mountaineering: 'Marche & Randonnée',
+    lap_swimming: 'Natation', open_water_swimming: 'Natation', swimming: 'Natation',
+    rowing: 'Sports nautiques', indoor_rowing: 'Sports nautiques', paddling: 'Sports nautiques',
+    stand_up_paddleboarding: 'Sports nautiques', kayaking: 'Sports nautiques', canoeing: 'Sports nautiques',
+    resort_skiing: 'Sports d’hiver', backcountry_skiing: 'Sports d’hiver', cross_country_skiing: 'Sports d’hiver',
+    snowboarding: 'Sports d’hiver', snowshoeing: 'Sports d’hiver',
+    mobility: 'Fitness & Salle', training: 'Fitness & Salle', strength_training: 'Fitness & Salle',
+    cardio_training: 'Fitness & Salle', fitness_equipment: 'Fitness & Salle', yoga: 'Fitness & Salle'
   };
   const FIT_SPORT = { 0: 'other', 1: 'running', 2: 'cycling', 4: 'fitness_equipment', 5: 'swimming', 10: 'training', 11: 'walking', 15: 'rowing', 17: 'hiking' };
   const SIZE = { 0: 1, 1: 1, 2: 1, 3: 2, 4: 2, 5: 4, 6: 4, 10: 1, 11: 2, 12: 4 };
@@ -16,11 +41,23 @@
 
   const validLatLng = (lat, lng) => typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
   const cleanStr = (s, max = 120) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : null;
+  const normKey = k => String(k || 'other').toLowerCase().replace(/[^a-z0-9_]/g, '').replace(/_v\d+$/, '');
 
   function label(k) {
-    k = String(k || 'other').toLowerCase().replace(/[^a-z0-9_]/g, '').replace(/_v\d+$/, '');
+    k = normKey(k);
     if (Object.prototype.hasOwnProperty.call(LABELS, k)) return LABELS[k];
     return k ? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ') : 'Autre';
+  }
+
+  function sportGroup(k) {
+    k = normKey(k);
+    if (Object.prototype.hasOwnProperty.call(GROUPS, k)) return GROUPS[k];
+    if (k.includes('run') || k.includes('trail')) return 'Course à pied';
+    if (k.includes('cycl') || k.includes('bik') || k.includes('ride')) return 'Vélo';
+    if (k.includes('walk') || k.includes('hik')) return 'Marche & Randonnée';
+    if (k.includes('swim')) return 'Natation';
+    if (k.includes('ski') || k.includes('snow')) return 'Sports d’hiver';
+    return 'Autres';
   }
 
   function rd(dv, p, s, t, le) {
@@ -104,10 +141,18 @@
     const lng = rawLng != null ? rawLng * SEMI : null;
     if (!validLatLng(lat, lng)) return null;
     const secs = session[8] != null ? session[8] : session[7];
+    let sport = FIT_SPORT[session[5]] || 'other';
+    if (sport === 'running' && session[6] === 1) sport = 'treadmill_running';
+    else if (sport === 'running' && session[6] === 2) sport = 'trail_running';
+    else if (sport === 'running' && session[6] === 3) sport = 'track_running';
+    else if (sport === 'cycling' && session[6] === 6) sport = 'indoor_cycling';
+    else if (sport === 'cycling' && session[6] === 7) sport = 'road_biking';
+    else if (sport === 'cycling' && session[6] === 8) sport = 'mountain_biking';
+    else if (sport === 'cycling' && session[6] === 46) sport = 'gravel_cycling';
     return {
       ts: t0 + FIT_EPOCH,
       lat, lng,
-      sport: FIT_SPORT[session[5]] || 'other',
+      sport,
       s: secs != null ? Math.max(0, Math.round(secs / 1000)) : 0,
       km: session[9] != null ? Math.max(0, Math.round(session[9] / 1000) / 100) : 0,
       asc: session[22], desc: session[23], hr: session[16], hrmax: session[17], cal: session[11],
@@ -218,7 +263,7 @@
     };
   }
 
-  const api = Object.freeze({ parseFit, parseGarminJson, parseGpx, label });
+  const api = Object.freeze({ parseFit, parseGarminJson, parseGpx, label, sportGroup });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GarminCore = api;
 })(this);
