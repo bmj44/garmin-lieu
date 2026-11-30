@@ -493,21 +493,39 @@ async function openDetail(ts){
  const expBtn=$('exp-garmin');
  const noteEl=$('dnote');
  const hasFullTrack=Array.isArray(a.trk)&&a.trk.length>1;
- expBtn.onclick=()=>{
-  const gpx=buildGpx(a);
-  if(!gpx)return;
-  const safeSlug=(a.n||label(a.t)||'trace-garmin').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'trace-garmin';
-  const blob=new Blob([gpx],{type:'application/gpx+xml;charset=utf-8'});
-  const url=URL.createObjectURL(blob);
-  const link=el('a',{href:url,download:`${safeSlug}.gpx`});
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1500);
- };
- noteEl.textContent=hasFullTrack
+ const defaultNote=hasFullTrack
   ?'Fichier GPX généré avec la trace complète ('+a.trk.length+' pts) : importe-le dans Garmin Connect (Parcours / Entraînement) ou copie-le dans le dossier GARMIN/NewFiles de ta montre.'
   :'Fichier GPX généré à partir du point de départ (réimporte le fichier .fit ou .gpx d’origine pour inclure toutes les balises du tracé).';
+ noteEl.textContent=defaultNote;
+ expBtn.onclick=()=>{
+  try{
+   if(typeof buildGpx!=='function'){
+    noteEl.textContent='Erreur : fonction buildGpx absente (vérifie que core.js à jour est bien chargé).';
+    return;
+   }
+   const gpx=buildGpx(a);
+   if(!gpx){
+    noteEl.textContent='Impossible de générer le GPX : coordonnées GPS manquantes sur cette sortie.';
+    return;
+   }
+   const safeSlug=(a.n||label(a.t)||'trace-garmin').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'trace-garmin';
+   const fileName=`${safeSlug}.gpx`;
+   const blob=new Blob([gpx],{type:'application/gpx+xml;charset=utf-8'});
+   const url=URL.createObjectURL(blob);
+   const link=document.createElement('a');
+   link.href=url;
+   link.download=fileName;
+   link.rel='noopener';
+   link.style.display='none';
+   document.body.appendChild(link);
+   link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
+   link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),4000);
+   noteEl.textContent=`Export lancé : ${fileName} (${Math.max(1,Math.round(blob.size/1024))} Ko). Si rien ne se télécharge, vérifie que ton navigateur autorise les téléchargements.`;
+  }catch(err){
+   noteEl.textContent='Échec de l’export : '+(err&&err.message?err.message:'erreur inconnue');
+  }
+ };
  $('dlg').showModal();
 }
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
