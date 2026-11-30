@@ -4,7 +4,7 @@
 <meta name="referrer" content="origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://server.arcgisonline.com https://*.tile.opentopomap.org https://maps.wikimedia.org https://*.basemaps.cartocdn.com https://tile.openstreetmap.org; connect-src 'self' https://geo.api.gouv.fr https://nominatim.openstreetmap.org https://archive-api.open-meteo.com https://api.open-meteo.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<title>Mes sorties par lieu</title>
+<title>Un jour j'ai commencé à courir...</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 <style>
  *{box-sizing:border-box}
@@ -118,7 +118,7 @@
  .filter-popover{position:absolute;top:.35rem;left:0;right:0;z-index:1200;background:linear-gradient(155deg,#0b1510 0%,#0c2618 100%);border:1px solid rgba(57,255,136,.42);border-radius:14px;padding:.75rem;box-shadow:0 16px 40px rgba(0,0,0,.78)}
 </style></head><body>
 <header>
- <h1>Mes sorties par lieu</h1>
+ <h1>Un jour j'ai commencé à courir...</h1>
  <div class="hd-actions">
   <div class="hd-sort" aria-label="Tri des sorties">
    <span class="hd-sort-lbl">Trier</span>
@@ -156,10 +156,10 @@
    <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
   </div>
   <div class="tabs">
-   <button id="tl" aria-pressed="true">Liste</button>
+   <button id="tl" aria-pressed="true">Activités</button>
    <button id="tm" aria-pressed="false">Carte</button>
    <button id="tp" aria-pressed="false">Progrès</button>
-   <button id="tf" aria-pressed="false">Filtres <span id="fbadge" class="hide">•</span></button>
+   <button id="tf" aria-pressed="false">Recherche+ <span id="fbadge" class="hide">•</span></button>
   </div>
   <div class="filter-popover-wrap">
    <div id="filters-panel" class="filter-popover hide" role="region" aria-label="Menu des filtres">
