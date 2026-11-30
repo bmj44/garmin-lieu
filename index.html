@@ -48,7 +48,7 @@
  dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;margin:.65rem 0}
  dt{color:#9cc0aa}dd{margin:0;text-align:right;color:#f2fbf5}
  table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.65rem 0}
- th,td{padding:.3rem .35rem;border-bottom:1px solid rgba(74,245,140,.18);text-align:right}
+ th,td{padding:.35rem .4rem;border-bottom:1px solid rgba(74,245,140,.18);text-align:right}
  th{color:#7bffae;font-weight:600}
  td{color:#e4f4ea}
  th:first-child,td:first-child{text-align:left}
@@ -61,7 +61,6 @@
  .filter-menu-hd button.reset-btn:hover{border-color:#39ff88;color:#fff}
  .metric-group{display:flex;align-items:flex-end;gap:.4rem;flex:1 1 13rem;flex-wrap:wrap}
  .metric-group label{flex:1 1 5.5rem}
-
  .sort-row{display:flex;align-items:flex-end;gap:.5rem;flex-wrap:wrap;margin-top:.55rem;padding-top:.55rem;border-top:1px solid rgba(74,245,140,.16)}
  .sort-row label{flex:1 1 11rem}
  .dir-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.55rem .8rem;background:#0b140f;color:#dff2e6;border:1px solid rgba(74,245,140,.32);border-radius:9px;font-weight:600;white-space:nowrap}
@@ -69,6 +68,24 @@
  .metric-sep{color:#7bffae;font-size:.85rem;padding-bottom:.55rem}
  .dlg-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end;align-items:center;margin-top:.75rem}
  .dlg-note{font-size:.8rem;color:#9ec4ad;margin:.5rem 0 0;line-height:1.4}
+
+ .prog-card{background:linear-gradient(155deg,rgba(12,24,18,.96) 0%,rgba(11,34,21,.95) 100%);border:1px solid rgba(57,255,136,.28);border-radius:13px;padding:.9rem 1rem;margin-bottom:.85rem;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+ .prog-toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;margin-bottom:.75rem}
+ .seg-group{display:inline-flex;background:#09110d;border:1px solid rgba(74,245,140,.25);border-radius:999px;padding:.18rem;gap:.15rem;flex-wrap:wrap}
+ .seg-btn{border:0;background:transparent;color:#cbe5d5;padding:.32rem .72rem;border-radius:999px;font-size:.84rem}
+ .seg-btn:hover{color:#fff;background:rgba(57,255,136,.12)}
+ .seg-btn[aria-pressed="true"]{background:linear-gradient(135deg,#138a43 0%,#39ff88 150%);color:#06110a;font-weight:600}
+ .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.55rem;margin-bottom:.8rem}
+ .kpi{background:rgba(8,16,12,.75);border:1px solid rgba(57,255,136,.2);border-radius:10px;padding:.6rem .72rem}
+ .kpi small{display:block;font-size:.76rem;color:#9ec4ad}
+ .kpi b{display:block;font-size:1.15rem;color:#6dff9e;margin-top:.12rem}
+ .kpi span{display:block;font-size:.76rem;color:#b8d7c4;margin-top:.1rem}
+ .chart-wrap{width:100%;overflow-x:auto;padding-bottom:.25rem}
+ .chart-svg{width:100%;min-width:26rem;height:230px;display:block}
+ .chart-legend{display:flex;flex-wrap:wrap;gap:.5rem .85rem;margin-top:.55rem;font-size:.82rem;color:#d6eee0}
+ .leg-item{display:inline-flex;align-items:center;gap:.35rem}
+ .leg-dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+ .chart-detail{margin-top:.55rem;padding:.5rem .7rem;border-radius:9px;background:rgba(8,18,13,.85);border:1px solid rgba(57,255,136,.2);font-size:.84rem;color:#d8f0e2}
 
  footer{margin-top:1.5rem;text-align:center}
  footer button{font-size:.85rem;color:#9ec0ab;background:#0b130f;border-color:rgba(74,245,140,.22)}
@@ -134,8 +151,14 @@
    </div>
   </div>
   <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
-  <div class="tabs"><button id="tl" aria-pressed="true">Liste</button><button id="tm" aria-pressed="false">Carte</button></div>
-  <ul id="list"></ul><div id="map"></div>
+  <div class="tabs">
+   <button id="tl" aria-pressed="true">Liste</button>
+   <button id="tm" aria-pressed="false">Carte</button>
+   <button id="tp" aria-pressed="false">Progrès</button>
+  </div>
+  <ul id="list"></ul>
+  <div id="map"></div>
+  <div id="progress" class="hide"></div>
  </section>
  <div id="info" role="status"></div>
  <footer><button id="clear" class="hide">Effacer toutes les données de cet appareil</button></footer>
@@ -155,8 +178,9 @@
 'use strict';
 const {parseFit,parseGarminJson,parseGpx,buildGpx,label,sportGroup}=GarminCore;
 const $=id=>document.getElementById(id);
+const SVG_NS='http://www.w3.org/2000/svg';
 const el=(tag,props={},children=[])=>{
- const node=document.createElement(tag);
+ const node=tag.startsWith('svg:')?document.createElementNS(SVG_NS,tag.slice(4)):document.createElement(tag);
  for(const [k,v] of Object.entries(props)){
   if(k==='text')node.textContent=String(v??'');
   else if(k==='dataset')Object.assign(node.dataset,v);
@@ -182,6 +206,18 @@ const WMO={
  95:'Orage',96:'Orage avec grêle',99:'Orage violent avec grêle'
 };
 const wmoLabel=c=>Object.prototype.hasOwnProperty.call(WMO,c)?WMO[c]:null;
+
+const SPORT_COLORS={
+ 'Course à pied':'#39ff88',
+ 'Vélo':'#38bdf8',
+ 'Marche & Randonnée':'#facc15',
+ 'Natation':'#2dd4bf',
+ 'Sports nautiques':'#818cf8',
+ 'Sports d’hiver':'#f472b6',
+ 'Fitness & Salle':'#fb923c',
+ 'Autres':'#a3e635'
+};
+const sportColor=g=>SPORT_COLORS[g]||'#4ade80';
 
 function sanitizeWeather(w){
  if(!w||typeof w!=='object'||Array.isArray(w))return null;
@@ -269,7 +305,7 @@ const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCas
 const hm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
 const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
 const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',sortBy='date',sortDesc=true;
+let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',sortBy='date',sortDesc=true,progGran='month',progMetric='km',selectedBucketKey='';
 const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
 
 /* ---- Lieu : précision réduite (~1,1 km) pour préserver la vie privée ---- */
@@ -336,7 +372,6 @@ async function fetchWeather(a){
  const ck=`${rLat.toFixed(2)},${rLng.toFixed(2)}:${day}:${hour}`;
  if(wxCache[ck])return wxCache[ck];
 
- // Récent (< 7 jours) : api.open-meteo.com, sinon archive-api.open-meteo.com
  const ageDays=(Date.now()/1000-a.ts)/86400;
  const base=ageDays<7?'https://api.open-meteo.com/v1/forecast':'https://archive-api.open-meteo.com/v1/archive';
  const u=new URL(base);
@@ -455,6 +490,21 @@ async function importFiles(files){
  await placeAll();$('imp').disabled=false;types();render();
 }
 
+function resolveBestTrack(a){
+ if(Array.isArray(a.trk)&&a.trk.length>1)return a.trk;
+ const targetKey=key(a.ts);
+ let best=Array.isArray(a.trk)?a.trk:null;
+ for(const other of acts){
+  if(other===a||!Array.isArray(other.trk)||other.trk.length<2)continue;
+  const sameTime=Math.abs(other.ts-a.ts)<=60||key(other.ts)===targetKey;
+  const sameStart=Math.abs(other.lat-a.lat)<0.005&&Math.abs(other.lng-a.lng)<0.005;
+  if(sameTime||(sameStart&&Math.abs(other.ts-a.ts)<=3600)){
+   if(!best||other.trk.length>best.length)best=other.trk;
+  }
+ }
+ return best;
+}
+
 /* ---- Fiche détaillée (DOM pur sans innerHTML) ---- */
 const RUN=/running|walking|hiking/;
 const pace=(s,km)=>{const sp=s/km,m=Math.floor(sp/60),r=Math.round(sp%60);return r===60?`${m+1}:00`:`${m}:${String(r).padStart(2,'0')}`};
@@ -519,10 +569,11 @@ async function openDetail(ts){
  if(poor)body.append(el('p',{text:'Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.'}));
  const expBtn=$('exp-garmin');
  const noteEl=$('dnote');
- const hasFullTrack=Array.isArray(a.trk)&&a.trk.length>1;
+ const bestTrk=resolveBestTrack(a);
+ const hasFullTrack=Array.isArray(bestTrk)&&bestTrk.length>1;
  const defaultNote=hasFullTrack
-  ?'Fichier GPX généré avec la trace complète ('+a.trk.length+' pts) : importe-le dans Garmin Connect (Parcours / Entraînement) ou copie-le dans le dossier GARMIN/NewFiles de ta montre.'
-  :'Fichier GPX généré à partir du point de départ (réimporte le fichier .fit ou .gpx d’origine pour inclure toutes les balises du tracé).';
+  ?'Fichier GPX prêt avec la trace complète ('+bestTrk.length+' points <trkpt>) : importe-le dans Garmin Connect (Parcours / Entraînement) ou copie-le dans GARMIN/NewFiles.'
+  :'Aucun tracé détaillé enregistré pour cette sortie : seul le point de départ sera exporté. Réimporte le fichier .fit ou .gpx de la sortie pour inclure tout le tracé.';
  noteEl.textContent=defaultNote;
  expBtn.onclick=()=>{
   try{
@@ -530,11 +581,13 @@ async function openDetail(ts){
     noteEl.textContent='Erreur : fonction buildGpx absente (vérifie que core.js à jour est bien chargé).';
     return;
    }
-   const gpx=buildGpx(a);
+   const actForExport=hasFullTrack?{...a,trk:bestTrk}:a;
+   const gpx=buildGpx(actForExport);
    if(!gpx){
     noteEl.textContent='Impossible de générer le GPX : coordonnées GPS manquantes sur cette sortie.';
     return;
    }
+   const ptCount=(gpx.match(/<trkpt/g)||[]).length;
    const safeSlug=(a.n||label(a.t)||'trace-garmin').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'trace-garmin';
    const fileName=`${safeSlug}.gpx`;
    const blob=new Blob([gpx],{type:'application/gpx+xml;charset=utf-8'});
@@ -548,7 +601,7 @@ async function openDetail(ts){
    link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
    link.remove();
    setTimeout(()=>URL.revokeObjectURL(url),4000);
-   noteEl.textContent=`Export lancé : ${fileName} (${Math.max(1,Math.round(blob.size/1024))} Ko). Si rien ne se télécharge, vérifie que ton navigateur autorise les téléchargements.`;
+   noteEl.textContent=`Export lancé : ${fileName} (${ptCount} point(s) <trkpt>, ${Math.max(1,Math.round(blob.size/1024))} Ko).`;
   }catch(err){
    noteEl.textContent='Échec de l’export : '+(err&&err.message?err.message:'erreur inconnue');
   }
@@ -558,7 +611,7 @@ async function openDetail(ts){
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(Number(li.dataset.ts))}}});
 
-/* ---- Recherche, liste, carte avec bulles de sports et sous-disciplines ---- */
+/* ---- Recherche, liste, carte et progrès (Strava-style) ---- */
 function types(){
  const groups=new Map();
  for(const a of acts){
@@ -677,6 +730,223 @@ function filtered(){
   return b.ts-a.ts;
  });
 }
+
+function bucketInfo(ts,gran){
+ const d=new Date(ts*1000);
+ if(gran==='year'){
+  const y=d.getUTCFullYear();
+  return {key:String(y),label:String(y),sort:y};
+ }
+ if(gran==='week'){
+  const utc=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));
+  const dayNum=utc.getUTCDay()||7;
+  utc.setUTCDate(utc.getUTCDate()+4-dayNum);
+  const yearStart=new Date(Date.UTC(utc.getUTCFullYear(),0,1));
+  const weekNo=Math.ceil((((utc-yearStart)/86400000)+1)/7);
+  const wStr=String(weekNo).padStart(2,'0');
+  return {key:`${utc.getUTCFullYear()}-W${wStr}`,label:`S${wStr} ${String(utc.getUTCFullYear()).slice(2)}`,sort:utc.getUTCFullYear()*100+weekNo};
+ }
+ const y=d.getUTCFullYear(),m=d.getUTCMonth();
+ const shortM=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][m];
+ return {key:`${y}-${String(m+1).padStart(2,'0')}`,label:`${shortM} ${String(y).slice(2)}`,sort:y*100+(m+1)};
+}
+
+function metricVal(a,m){
+ if(m==='asc')return typeof a.asc==='number'&&Number.isFinite(a.asc)?a.asc:0;
+ if(m==='dur')return typeof a.s==='number'&&Number.isFinite(a.s)?(a.s/3600):0;
+ if(m==='cnt')return 1;
+ return typeof a.km==='number'&&Number.isFinite(a.km)?a.km:0;
+}
+
+function fmtMetric(v,m){
+ if(m==='asc')return `${Math.round(v).toLocaleString('fr-FR')} m`;
+ if(m==='dur')return `${v.toFixed(1)} h`;
+ if(m==='cnt')return `${Math.round(v)} sortie(s)`;
+ return `${v.toFixed(1)} km`;
+}
+
+function drawProgress(r){
+ const box=$('progress');
+ box.replaceChildren();
+ if(!r.length){
+  box.append(el('div',{class:'prog-card'},[el('p',{text:'Aucune sortie à afficher pour ces filtres.'})]));
+  return;
+ }
+
+ const totalKm=r.reduce((s,a)=>s+(a.km||0),0);
+ const totalAsc=r.reduce((s,a)=>s+(a.asc||0),0);
+ const totalSec=r.reduce((s,a)=>s+(a.s||0),0);
+ const totalCnt=r.length;
+
+ const bucketsMap=new Map();
+ const sportTotals=new Map();
+ for(const a of r){
+  const b=bucketInfo(a.ts,progGran);
+  const g=sportGroup(a.t);
+  if(!bucketsMap.has(b.key))bucketsMap.set(b.key,{key:b.key,label:b.label,sort:b.sort,bySport:new Map(),total:0,count:0,km:0,asc:0,sec:0});
+  const entry=bucketsMap.get(b.key);
+  const mv=metricVal(a,progMetric);
+  entry.bySport.set(g,(entry.bySport.get(g)||0)+mv);
+  entry.total+=mv;
+  entry.count++;
+  entry.km+=a.km||0;
+  entry.asc+=a.asc||0;
+  entry.sec+=a.s||0;
+
+  if(!sportTotals.has(g))sportTotals.set(g,{group:g,count:0,km:0,asc:0,sec:0});
+  const st=sportTotals.get(g);
+  st.count++;st.km+=a.km||0;st.asc+=a.asc||0;st.sec+=a.s||0;
+ }
+
+ const buckets=[...bucketsMap.values()].sort((a,b)=>a.sort-b.sort).slice(-24);
+ if(!selectedBucketKey||!buckets.some(b=>b.key===selectedBucketKey)){
+  selectedBucketKey=buckets[buckets.length-1]?.key||'';
+ }
+ const activeBucket=buckets.find(b=>b.key===selectedBucketKey)||buckets[buckets.length-1];
+ const prevBucket=buckets.length>1?buckets[buckets.length-2]:null;
+
+ let deltaText='Période précédente : —';
+ if(activeBucket&&prevBucket&&prevBucket.total>0){
+  const diff=((activeBucket.total-prevBucket.total)/prevBucket.total)*100;
+  const sign=diff>0?'+':'';
+  deltaText=`${activeBucket.label} vs ${prevBucket.label} : ${sign}${diff.toFixed(0)} % (${fmtMetric(activeBucket.total,progMetric)})`;
+ }else if(activeBucket){
+  deltaText=`Période sélectionnée : ${activeBucket.label} (${fmtMetric(activeBucket.total,progMetric)})`;
+ }
+
+ const granBar=el('div',{class:'seg-group',role:'group','aria-label':'Échelle de temps'},[
+  ['week','Semaine'],['month','Mois'],['year','Année']
+ ].map(([k,lbl])=>{
+  const b=el('button',{type:'button',class:'seg-btn','aria-pressed':String(progGran===k),text:lbl});
+  b.onclick=()=>{progGran=k;selectedBucketKey='';drawProgress(r)};
+  return b;
+ }));
+
+ const metBar=el('div',{class:'seg-group',role:'group','aria-label':'Indicateur'},[
+  ['km','Distance'],['asc','Dénivelé'],['dur','Temps'],['cnt','Sorties']
+ ].map(([k,lbl])=>{
+  const b=el('button',{type:'button',class:'seg-btn','aria-pressed':String(progMetric===k),text:lbl});
+  b.onclick=()=>{progMetric=k;drawProgress(r)};
+  return b;
+ }));
+
+ const kpis=el('div',{class:'kpi-grid'},[
+  el('div',{class:'kpi'},[el('small',{text:'Distance cumulée'}),el('b',{text:totalKm.toFixed(1)+' km'}),el('span',{text:(totalKm/Math.max(1,buckets.length)).toFixed(1)+' km / période'})]),
+  el('div',{class:'kpi'},[el('small',{text:'Dénivelé positif'}),el('b',{text:'+'+Math.round(totalAsc).toLocaleString('fr-FR')+' m'}),el('span',{text:Math.round(totalAsc/Math.max(1,totalCnt)).toLocaleString('fr-FR')+' m / sortie'})]),
+  el('div',{class:'kpi'},[el('small',{text:'Temps actif'}),el('b',{text:hm(totalSec)}),el('span',{text:hm(Math.round(totalSec/Math.max(1,totalCnt)))+' / sortie'})]),
+  el('div',{class:'kpi'},[el('small',{text:'Sorties & rythme'}),el('b',{text:String(totalCnt)}),el('span',{text:deltaText})])
+ ]);
+
+ const sportsSorted=[...sportTotals.values()].sort((a,b)=>b.km-a.km);
+ const W=780,H=225,padL=48,padR=16,padT=16,padB=34;
+ const plotW=W-padL-padR,plotH=H-padT-padB;
+ const maxVal=Math.max(1,...buckets.map(b=>b.total));
+
+ const svg=el('svg:svg',{viewBox:`0 0 ${W} ${H}`,class:'chart-svg',role:'img','aria-label':'Graphique de progression par activité'});
+ for(let i=0;i<=4;i++){
+  const ratio=i/4;
+  const y=padT+plotH*(1-ratio);
+  const val=maxVal*ratio;
+  svg.append(el('svg:line',{x1:padL,y1:y,x2:W-padR,y2:y,stroke:'rgba(164,196,176,0.18)','stroke-width':'1'}));
+  const tickLbl=progMetric==='cnt'||progMetric==='asc'?String(Math.round(val)):val.toFixed(val>=10?0:1);
+  svg.append(el('svg:text',{x:padL-6,y:y+4,'text-anchor':'end',fill:'#9ec4ad','font-size':'11',text:tickLbl}));
+ }
+
+ const colStep=plotW/buckets.length;
+ const barW=Math.min(44,Math.max(12,colStep*0.62));
+
+ buckets.forEach((b,idx)=>{
+  const cx=padL+colStep*(idx+0.5);
+  const x=cx-barW/2;
+  let curY=padT+plotH;
+  for(const st of sportsSorted){
+   const sv=b.bySport.get(st.group)||0;
+   if(sv<=0)continue;
+   const bh=Math.max(2,(sv/maxVal)*plotH);
+   curY-=bh;
+   const rect=el('svg:rect',{
+    x:x.toFixed(1),
+    y:curY.toFixed(1),
+    width:barW.toFixed(1),
+    height:bh.toFixed(1),
+    rx:'3',
+    fill:sportColor(st.group),
+    opacity:b.key===selectedBucketKey?'1':'0.82',
+    style:'cursor:pointer'
+   });
+   rect.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
+   svg.append(rect);
+  }
+  const hit=el('svg:rect',{
+   x:(cx-colStep/2).toFixed(1),
+   y:padT,
+   width:colStep.toFixed(1),
+   height:plotH+padB,
+   fill:'transparent',
+   style:'cursor:pointer'
+  });
+  hit.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
+  svg.append(hit);
+
+  const showLbl=buckets.length<=12||idx%2===0||idx===buckets.length-1||b.key===selectedBucketKey;
+  if(showLbl){
+   svg.append(el('svg:text',{
+    x:cx.toFixed(1),
+    y:H-10,
+    'text-anchor':'middle',
+    fill:b.key===selectedBucketKey?'#6dff9e':'#a8ccb6',
+    'font-weight':b.key===selectedBucketKey?'700':'400',
+    'font-size':'11',
+    text:b.label
+   }));
+  }
+ });
+
+ const legend=el('div',{class:'chart-legend'},sportsSorted.map(st=>el('span',{class:'leg-item'},[
+  el('span',{class:'leg-dot',style:`background:${sportColor(st.group)}`}),
+  el('span',{text:`${st.group} (${st.km.toFixed(0)} km)`})
+ ])));
+
+ const detailParts=[];
+ if(activeBucket){
+  detailParts.push(`${activeBucket.label} : ${activeBucket.count} sortie(s) · ${activeBucket.km.toFixed(1)} km · +${Math.round(activeBucket.asc)} m · ${hm(activeBucket.sec)}`);
+  const breakdown=[...activeBucket.bySport.entries()].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])
+   .map(([g,v])=>`${g}: ${fmtMetric(v,progMetric)}`);
+  if(breakdown.length)detailParts.push(breakdown.join(' · '));
+ }
+ const detailBox=el('div',{class:'chart-detail',text:detailParts.join(' — ')||'Clique sur une barre pour inspecter la période.'});
+
+ const card=el('div',{class:'prog-card'},[
+  el('div',{class:'prog-toolbar'},[granBar,metBar]),
+  kpis,
+  el('div',{class:'chart-wrap'},[svg]),
+  legend,
+  detailBox
+ ]);
+
+ const tblCard=el('div',{class:'prog-card'},[
+  el('div',{class:'filter-menu-hd'},[el('span',{text:'Répartition par famille d’activité'})]),
+  el('table',{},[
+   el('thead',{},[el('tr',{},[
+    el('th',{text:'Activité'}),
+    el('th',{text:'Sorties'}),
+    el('th',{text:'Distance'}),
+    el('th',{text:'D+'}),
+    el('th',{text:'Temps'})
+   ])]),
+   el('tbody',{},sportsSorted.map(st=>el('tr',{},[
+    el('td',{},[el('span',{class:'leg-dot',style:`background:${sportColor(st.group)};margin-right:.4rem`}),st.group]),
+    el('td',{text:String(st.count)}),
+    el('td',{text:st.km.toFixed(1)+' km'}),
+    el('td',{text:'+'+Math.round(st.asc).toLocaleString('fr-FR')+' m'}),
+    el('td',{text:hm(st.sec)})
+   ])))
+  ])
+ ]);
+
+ box.append(card,tblCard);
+}
+
 function render(){
  const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
  info(r.length?`${r.length} sortie(s), ${km.toFixed(1)} km au total`:(acts.length?'Aucune sortie pour ces critères.':''));
@@ -702,6 +972,7 @@ function render(){
  }
  if(r.length>300)list.append(el('li',{text:'Affichage limité aux 300 plus récentes : précise ta recherche.'}));
  if(view==='map')drawMap(r);
+ else if(view==='progress')drawProgress(r);
 }
 function drawMap(r){
  if(!map){map=L.map('map',{preferCanvas:true});
@@ -724,8 +995,16 @@ function drawMap(r){
  map.invalidateSize();
  if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5);
 }
-function setView(v){view=v;$('map').style.display=v==='map'?'block':'none';$('list').classList.toggle('hide',v==='map');
- $('tl').setAttribute('aria-pressed',String(v==='list'));$('tm').setAttribute('aria-pressed',String(v==='map'));render()}
+function setView(v){
+ view=v;
+ $('map').style.display=v==='map'?'block':'none';
+ $('list').classList.toggle('hide',v!=='list');
+ $('progress').classList.toggle('hide',v!=='progress');
+ $('tl').setAttribute('aria-pressed',String(v==='list'));
+ $('tm').setAttribute('aria-pressed',String(v==='map'));
+ $('tp').setAttribute('aria-pressed',String(v==='progress'));
+ render();
+}
 function period(p){const n=new Date(),iso=d=>d.toISOString().slice(0,10);
  if(p==='year'){$('from').value=n.getFullYear()+'-01-01';$('to').value=iso(n)}
  else if(p==='12m'){const d=new Date(n);d.setFullYear(d.getFullYear()-1);$('from').value=iso(d);$('to').value=iso(n)}
@@ -747,8 +1026,7 @@ const syncSortUi=()=>{
 };
 $('sort-by').onchange=()=>{
  sortBy=$('sort-by').value;
- if(sortBy==='date')sortDesc=true;
- else sortDesc=true;
+ sortDesc=true;
  syncSortUi();
  render();
 };
@@ -766,7 +1044,9 @@ $('reset-metrics').onclick=()=>{
 };
 syncSortUi();
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.p));
-$('tl').onclick=()=>setView('list');$('tm').onclick=()=>setView('map');
+$('tl').onclick=()=>setView('list');
+$('tm').onclick=()=>setView('map');
+$('tp').onclick=()=>setView('progress');
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
 $('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();boot();info('')}};

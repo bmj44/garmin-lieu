@@ -75,7 +75,6 @@
     return null;
   }
 
-  /** Lit un fichier FIT et renvoie {ts, lat, lng, sport, s, km} ou null si ce n'est pas une activité. */
   function downsampleTrack(pts, maxPts = 4000) {
     if (!Array.isArray(pts) || pts.length <= maxPts) return pts;
     const out = [];
@@ -194,7 +193,6 @@
     };
   }
 
-  /** Export Garmin (summarizedActivities.json). Détecte seul les unités (cm/m, ms/s). */
   function parseGarminJson(text) {
     if (typeof text !== 'string' || text.length > 80 * 1024 * 1024) return [];
     let data;
@@ -245,7 +243,6 @@
     return out;
   }
 
-  /** GPX : parsing XML sécurisé via DOMParser. */
   function parseGpx(text) {
     if (typeof text !== 'string' || text.length > 50 * 1024 * 1024 || typeof DOMParser === 'undefined') return null;
     const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -312,10 +309,31 @@
     };
   }
 
-    function escapeXml(s) {
+  function escapeXml(s) {
     return String(s || '').replace(/[<>&'"]/g, ch => ({
       '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;'
     }[ch]));
+  }
+
+  function normalizePoint(p) {
+    if (Array.isArray(p) && validLatLng(p[0], p[1])) {
+      return [
+        Math.round(p[0] * 1e6) / 1e6,
+        Math.round(p[1] * 1e6) / 1e6,
+        typeof p[2] === 'number' && Number.isFinite(p[2]) ? p[2] : null,
+        typeof p[3] === 'number' && Number.isFinite(p[3]) && p[3] > 0 ? p[3] : null
+      ];
+    }
+    if (p && typeof p === 'object') {
+      const lat = typeof p.lat === 'number' ? p.lat : (typeof p.latitude === 'number' ? p.latitude : null);
+      const lng = typeof p.lng === 'number' ? p.lng : (typeof p.lon === 'number' ? p.lon : (typeof p.longitude === 'number' ? p.longitude : null));
+      if (validLatLng(lat, lng)) {
+        const ele = typeof p.ele === 'number' && Number.isFinite(p.ele) ? p.ele : (typeof p.alt === 'number' && Number.isFinite(p.alt) ? p.alt : null);
+        const ts = typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts > 0 ? p.ts : (typeof p.time === 'number' && Number.isFinite(p.time) && p.time > 0 ? p.time : null);
+        return [Math.round(lat * 1e6) / 1e6, Math.round(lng * 1e6) / 1e6, ele, ts];
+      }
+    }
+    return null;
   }
 
   function buildGpx(act) {
@@ -323,13 +341,27 @@
     const title = cleanStr(act.n || label(act.t), 120) || 'Trace Garmin';
     const sportLbl = cleanStr(label(act.t), 60) || 'other';
     const isoStart = act.ts ? new Date(act.ts * 1000).toISOString() : new Date().toISOString();
-    const pts = Array.isArray(act.trk) && act.trk.length > 1
+    const rawList = Array.isArray(act.trk) && act.trk.length > 0
       ? act.trk
-      : [[act.lat, act.lng, typeof act.ele === 'number' ? act.ele : null, act.ts || null]];
+      : (Array.isArray(act.track) && act.track.length > 0 ? act.track : null);
 
-    const trkptLines = [];
-    for (const p of pts) {
-      if (!Array.isArray(p) || !validLatLng(p[0], p[1])) continue;
+    const pts = [];
+    if (rawList) {
+      for (const item of rawList) {
+        const np = normalizePoint(item);
+        if (np) pts.push(np);
+      }
+    }
+    if (!pts.length) {
+      pts.push([
+        Math.round(act.lat * 1e6) / 1e6,
+        Math.round(act.lng * 1e6) / 1e6,
+        typeof act.ele === 'number' && Number.isFinite(act.ele) ? act.ele : null,
+        act.ts || null
+      ]);
+    }
+
+    const trkptLines = pts.map(p => {
       const parts = [`      <trkpt lat="${p[0]}" lon="${p[1]}">`];
       if (typeof p[2] === 'number' && Number.isFinite(p[2])) {
         parts.push(`        <ele>${p[2]}</ele>`);
@@ -338,9 +370,8 @@
         parts.push(`        <time>${new Date(p[3] * 1000).toISOString()}</time>`);
       }
       parts.push('      </trkpt>');
-      trkptLines.push(parts.join('\n'));
-    }
-    if (!trkptLines.length) return null;
+      return parts.join('\n');
+    });
 
     return [
       '<?xml version="1.0" encoding="UTF-8"?>',
