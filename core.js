@@ -76,6 +76,17 @@
   }
 
   /** Lit un fichier FIT et renvoie {ts, lat, lng, sport, s, km} ou null si ce n'est pas une activité. */
+  function downsampleTrack(pts, maxPts = 4000) {
+    if (!Array.isArray(pts) || pts.length <= maxPts) return pts;
+    const out = [];
+    const stride = (pts.length - 1) / (maxPts - 1);
+    for (let i = 0; i < maxPts - 1; i++) {
+      out.push(pts[Math.round(i * stride)]);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+
   function parseFit(buf) {
     if (!(buf instanceof ArrayBuffer) || buf.byteLength < 14 || buf.byteLength > 100 * 1024 * 1024) return null;
     const dv = new DataView(buf);
@@ -84,15 +95,15 @@
     if (hs < 12 || hs >= buf.byteLength) return null;
     const end = Math.min(hs + dv.getUint32(4, true), buf.byteLength);
     const defs = Object.create(null);
-    let p = hs, session = null, rec = null, steps = 0;
-    const laps = [], trk = [];
+    let p = hs, session = null, rec = null, steps = 0, lastTs = null;
+    const laps = [], rawTrk = [];
     const MAX_STEPS = 2000000;
 
     while (p < end) {
       if (++steps > MAX_STEPS) return null;
       const h = dv.getUint8(p++);
-      let local, isDef = false, hasDev = false;
-      if (h & 0x80) local = (h >> 5) & 3;
+      let local, isDef = false, hasDev = false, compOff = null;
+      if (h & 0x80) { local = (h >> 5) & 3; compOff = h & 31; }
       else { local = h & 15; isDef = !!(h & 0x40); hasDev = !!(h & 0x20); }
       if (isDef) {
         if (p + 5 > end) break;
@@ -121,24 +132,33 @@
       const recSize = d.fields.reduce((acc, f) => acc + f.s, 0) + d.dev;
       if (recSize <= 0 || p + recSize > end) break;
 
-      if ((d.g === 18 && !session) || (d.g === 19 && laps.length < 500) || (d.g === 20 && (trk.length < 2000 || !(rec && rec.lat != null)))) {
+      if (d.g === 18 || d.g === 19 || d.g === 20) {
         const o = Object.create(null);
         let q = p;
         for (const f of d.fields) { o[f.n] = rd(dv, q, f.s, f.t, d.le); q += f.s; }
-        if (d.g === 18) session = o;
-        else if (d.g === 19) laps.push([o[9] != null ? Math.round(o[9] / 100) / 1000 : null, o[8] != null ? Math.round(o[8] / 1000) : null, o[15]]);
-        else if (d.g === 20) {
+        let recTs = typeof o[253] === 'number' ? o[253] : null;
+        if (recTs == null && compOff != null && typeof lastTs === 'number') {
+          const delta = (compOff - (lastTs & 31) + 32) & 31;
+          recTs = lastTs + delta;
+        }
+        if (typeof recTs === 'number') lastTs = recTs;
+
+        if (d.g === 18 && !session) {
+          session = o;
+        } else if (d.g === 19 && laps.length < 500) {
+          laps.push([o[9] != null ? Math.round(o[9] / 100) / 1000 : null, o[8] != null ? Math.round(o[8] / 1000) : null, o[15]]);
+        } else if (d.g === 20) {
           if (o[0] != null && o[1] != null) {
             const pLat = Math.round(o[0] * SEMI * 1e6) / 1e6;
             const pLng = Math.round(o[1] * SEMI * 1e6) / 1e6;
             const alt = typeof o[2] === 'number' ? Math.round(((o[2] / 5) - 500) * 10) / 10 : null;
-            const pTs = typeof o[253] === 'number' ? o[253] + FIT_EPOCH : null;
-            if (validLatLng(pLat, pLng) && trk.length < 2000) {
-              trk.push([pLat, pLng, alt, pTs]);
+            const pTs = typeof recTs === 'number' ? recTs + FIT_EPOCH : null;
+            if (validLatLng(pLat, pLng) && rawTrk.length < 15000) {
+              rawTrk.push([pLat, pLng, alt, pTs]);
             }
-            if (!(rec && rec.lat != null)) rec = { lat: o[0], lng: o[1], ts: o[253] };
+            if (!(rec && rec.lat != null)) rec = { lat: o[0], lng: o[1], ts: recTs };
           } else if (!rec) {
-            rec = { lat: null, ts: o[253] };
+            rec = { lat: null, ts: recTs };
           }
         }
       }
@@ -170,7 +190,7 @@
       asc: session[22], desc: session[23], hr: session[16], hrmax: session[17], cal: session[11],
       el: session[7] != null ? Math.max(0, Math.round(session[7] / 1000)) : undefined,
       laps: laps.length > 1 ? laps : undefined,
-      trk: trk.length > 1 ? trk : undefined
+      trk: rawTrk.length > 1 ? downsampleTrack(rawTrk, 4000) : undefined
     };
   }
 
@@ -230,7 +250,8 @@
     if (typeof text !== 'string' || text.length > 50 * 1024 * 1024 || typeof DOMParser === 'undefined') return null;
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     if (doc.querySelector('parsererror')) return null;
-    const pts = [...doc.getElementsByTagName('trkpt')];
+    let pts = [...doc.getElementsByTagName('trkpt')];
+    if (!pts.length) pts = [...doc.getElementsByTagName('rtept')];
     if (!pts.length) return null;
 
     const coords = [];
@@ -265,21 +286,19 @@
     const tyEl = trk.getElementsByTagName('type')[0];
     const nmEl = trk.getElementsByTagName('name')[0];
 
-    const trkPts = [];
-    const step = Math.max(1, Math.ceil(coords.length / 2000));
-    for (let i = 0; i < coords.length; i += step) {
-      const c = coords[i];
+    const allTrkPts = coords.map(c => {
       const eleEl = c.pt.getElementsByTagName('ele')[0];
       const eleNum = eleEl && eleEl.textContent ? Number(eleEl.textContent.trim()) : NaN;
       const ele = Number.isFinite(eleNum) ? Math.round(eleNum * 10) / 10 : null;
       const ptTs = getTime(c.pt);
-      trkPts.push([
+      return [
         Math.round(c.lat * 1e6) / 1e6,
         Math.round(c.lng * 1e6) / 1e6,
         ele,
         ptTs != null ? Math.round(ptTs) : null
-      ]);
-    }
+      ];
+    });
+    const trkPts = downsampleTrack(allTrkPts, 4000);
 
     return {
       ts: Math.round(t0),

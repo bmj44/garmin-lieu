@@ -61,6 +61,11 @@
  .filter-menu-hd button.reset-btn:hover{border-color:#39ff88;color:#fff}
  .metric-group{display:flex;align-items:flex-end;gap:.4rem;flex:1 1 13rem;flex-wrap:wrap}
  .metric-group label{flex:1 1 5.5rem}
+
+ .sort-row{display:flex;align-items:flex-end;gap:.5rem;flex-wrap:wrap;margin-top:.55rem;padding-top:.55rem;border-top:1px solid rgba(74,245,140,.16)}
+ .sort-row label{flex:1 1 11rem}
+ .dir-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.55rem .8rem;background:#0b140f;color:#dff2e6;border:1px solid rgba(74,245,140,.32);border-radius:9px;font-weight:600;white-space:nowrap}
+ .dir-btn:hover{border-color:#39ff88;background:#12251a;color:#fff}
  .metric-sep{color:#7bffae;font-size:.85rem;padding-bottom:.55rem}
  .dlg-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end;align-items:center;margin-top:.75rem}
  .dlg-note{font-size:.8rem;color:#9ec4ad;margin:.5rem 0 0;line-height:1.4}
@@ -113,6 +118,19 @@
      <span class="metric-sep">à</span>
      <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
     </div>
+   </div>
+   <div class="sort-row">
+    <label>Trier par
+     <select id="sort-by" aria-label="Critère de tri">
+      <option value="date">Date</option>
+      <option value="km">Distance (km)</option>
+      <option value="asc">Dénivelé positif (m)</option>
+      <option value="dur">Durée</option>
+     </select>
+    </label>
+    <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
+     <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl">Décroissant</span>
+    </button>
    </div>
   </div>
   <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
@@ -209,7 +227,7 @@ function sanitizeActivity(a){
   out.laps=a.laps.slice(0,500).filter(l=>Array.isArray(l)).map(l=>[cleanNum(l[0],0,1e5)??null,cleanNum(l[1],0,1e8)??null,cleanNum(l[2],0,300)??null]);
  }
  if(Array.isArray(a.trk)&&a.trk.length>1){
-  const cleanTrk=a.trk.slice(0,2000).filter(p=>Array.isArray(p)&&validLatLng(p[0],p[1])).map(p=>[
+  const cleanTrk=a.trk.slice(0,4000).filter(p=>Array.isArray(p)&&validLatLng(p[0],p[1])).map(p=>[
    Math.round(p[0]*1e6)/1e6,
    Math.round(p[1]*1e6)/1e6,
    cleanNum(p[2],-1000,12000)??null,
@@ -251,7 +269,7 @@ const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCas
 const hm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
 const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
 const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='';
+let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',sortBy='date',sortDesc=true;
 const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
 
 /* ---- Lieu : précision réduite (~1,1 km) pour préserver la vie privée ---- */
@@ -391,7 +409,16 @@ const MAX_FILE_BYTES=150*1024*1024;
 const MAX_ZIP_ENTRIES=2000;
 const key=ts=>Math.floor(ts/10);
 const EXTRA=['asc','desc','hr','hrmax','cal','el','laps','trk'];
-const fill=(ex,r)=>{let ch=false;EXTRA.forEach(k=>{if(r[k]!=null&&ex[k]==null){ex[k]=r[k];ch=true}});return ch};
+const fill=(ex,r)=>{
+ let ch=false;
+ EXTRA.forEach(k=>{
+  if(r[k]!=null){
+   if(k==='trk'&&Array.isArray(r.trk)&&r.trk.length>(Array.isArray(ex.trk)?ex.trk.length:0)){ex.trk=r.trk;ch=true}
+   else if(ex[k]==null){ex[k]=r[k];ch=true}
+  }
+ });
+ return ch;
+};
 async function handle(name,buf,out,depth){
  if(!buf||buf.byteLength>MAX_FILE_BYTES)return;
  name=String(name||'').toLowerCase();
@@ -634,7 +661,21 @@ function filtered(){
   if(!q)return true;
   if(/^\d+$/.test(q))return a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q));
   return norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q);
- }).sort((a,b)=>b.ts-a.ts);
+ }).sort((a,b)=>{
+  if(sortBy==='date')return sortDesc?(b.ts-a.ts):(a.ts-b.ts);
+  const val=x=>{
+   if(sortBy==='km')return typeof x.km==='number'&&Number.isFinite(x.km)?x.km:null;
+   if(sortBy==='asc')return typeof x.asc==='number'&&Number.isFinite(x.asc)?x.asc:null;
+   if(sortBy==='dur')return typeof x.s==='number'&&Number.isFinite(x.s)?x.s:null;
+   return x.ts;
+  };
+  const va=val(a),vb=val(b);
+  if(va==null&&vb==null)return b.ts-a.ts;
+  if(va==null)return 1;
+  if(vb==null)return -1;
+  if(va!==vb)return sortDesc?(vb-va):(va-vb);
+  return b.ts-a.ts;
+ });
 }
 function render(){
  const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
@@ -698,10 +739,32 @@ let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
  $(i).onchange=render;
  if($(i).type==='number')$(i).oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
 });
-$('reset-metrics').onclick=()=>{
- ['min-km','max-km','min-asc','max-asc'].forEach(i=>$(i).value='');
+const syncSortUi=()=>{
+ $('sort-by').value=sortBy;
+ $('sort-dir').setAttribute('aria-pressed',String(sortDesc));
+ $('sort-dir-icon').textContent=sortDesc?'↓':'↑';
+ $('sort-dir-lbl').textContent=sortDesc?'Décroissant':'Croissant';
+};
+$('sort-by').onchange=()=>{
+ sortBy=$('sort-by').value;
+ if(sortBy==='date')sortDesc=true;
+ else sortDesc=true;
+ syncSortUi();
  render();
 };
+$('sort-dir').onclick=()=>{
+ sortDesc=!sortDesc;
+ syncSortUi();
+ render();
+};
+$('reset-metrics').onclick=()=>{
+ ['min-km','max-km','min-asc','max-asc'].forEach(i=>$(i).value='');
+ sortBy='date';
+ sortDesc=true;
+ syncSortUi();
+ render();
+};
+syncSortUi();
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.p));
 $('tl').onclick=()=>setView('list');$('tm').onclick=()=>setView('map');
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
