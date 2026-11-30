@@ -113,48 +113,57 @@
   <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li></ol>
   <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
  <section id="app" class="hide">
-  <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
-  <div id="sport-bar" class="sport-bar" aria-label="Filtre par sport">
-   <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
-   <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
-  </div>
-  <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
-  <div id="metrics-menu" class="filter-menu" role="region" aria-label="Filtres Distance et Dénivelé">
-   <div class="filter-menu-hd">
-    <span>Filtres Distance &amp; Dénivelé</span>
-    <button type="button" id="reset-metrics" class="reset-btn">Réinitialiser</button>
-   </div>
-   <div class="row" style="margin-bottom:0">
-    <div class="metric-group">
-     <label>Distance min (km)<input id="min-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
-     <span class="metric-sep">à</span>
-     <label>Distance max (km)<input id="max-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
-    </div>
-    <div class="metric-group">
-     <label>Dénivelé min (m)<input id="min-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
-     <span class="metric-sep">à</span>
-     <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
-    </div>
-   </div>
-   <div class="sort-row">
-    <label>Trier par
-     <select id="sort-by" aria-label="Critère de tri">
-      <option value="date">Date</option>
-      <option value="km">Distance (km)</option>
-      <option value="asc">Dénivelé positif (m)</option>
-      <option value="dur">Durée</option>
-     </select>
-    </label>
-    <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
-     <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl">Décroissant</span>
-    </button>
-   </div>
-  </div>
-  <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
   <div class="tabs">
    <button id="tl" aria-pressed="true">Liste</button>
    <button id="tm" aria-pressed="false">Carte</button>
    <button id="tp" aria-pressed="false">Progrès</button>
+   <button id="tf" aria-pressed="false">Filtres <span id="fbadge" class="hide">•</span></button>
+  </div>
+  <div id="filters-panel" class="hide">
+   <div class="filter-menu">
+    <div class="filter-menu-hd">
+     <span>Recherche &amp; Période</span>
+     <button type="button" id="reset-all-filters" class="reset-btn">Tout réinitialiser</button>
+    </div>
+    <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
+    <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
+    <div class="row chips" style="margin-bottom:0"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
+   </div>
+   <div id="sport-bar" class="sport-bar" aria-label="Filtre par sport">
+    <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
+    <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
+   </div>
+   <div id="metrics-menu" class="filter-menu" role="region" aria-label="Filtres Distance et Dénivelé">
+    <div class="filter-menu-hd">
+     <span>Filtres Distance &amp; Dénivelé</span>
+     <button type="button" id="reset-metrics" class="reset-btn">Réinitialiser</button>
+    </div>
+    <div class="row" style="margin-bottom:0">
+     <div class="metric-group">
+      <label>Distance min (km)<input id="min-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
+      <span class="metric-sep">à</span>
+      <label>Distance max (km)<input id="max-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
+     </div>
+     <div class="metric-group">
+      <label>Dénivelé min (m)<input id="min-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
+      <span class="metric-sep">à</span>
+      <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
+     </div>
+    </div>
+    <div class="sort-row">
+     <label>Trier par
+      <select id="sort-by" aria-label="Critère de tri">
+       <option value="date">Date</option>
+       <option value="km">Distance (km)</option>
+       <option value="asc">Dénivelé positif (m)</option>
+       <option value="dur">Durée</option>
+      </select>
+     </label>
+     <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
+      <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl">Décroissant</span>
+     </button>
+    </div>
+   </div>
   </div>
   <ul id="list"></ul>
   <div id="map"></div>
@@ -937,14 +946,32 @@ function drawProgress(r){
   const mainDot=el('svg:circle',{
    cx:cx.toFixed(1),
    cy:cy.toFixed(1),
-   r:isSel?'6':'4.2',
+   r:isSel?'6':'4.4',
    fill:isSel?'#6dff9e':'#0c1812',
    stroke:'#39ff88',
    'stroke-width':isSel?'2.5':'2',
    style:'cursor:pointer'
-  });
+  },[el('svg:title',{text:`${b.label} : ${fmtMetric(b.total,progMetric)}`})]);
   mainDot.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
   svg.append(mainDot);
+
+  if(b.total>0){
+   const lblY=Math.max(padT+10,cy-9);
+   const shortVal=progMetric==='asc'?`${Math.round(b.total)}m`:progMetric==='dur'?`${b.total.toFixed(1)}h`:progMetric==='cnt'?`${Math.round(b.total)}`:`${b.total.toFixed(b.total>=10?0:1)}k`;
+   const showVal=buckets.length<=14||idx%2===0||idx===buckets.length-1||isSel;
+   if(showVal){
+    svg.append(el('svg:text',{
+     x:cx.toFixed(1),
+     y:lblY.toFixed(1),
+     'text-anchor':'middle',
+     fill:isSel?'#6dff9e':'#d4f5e0',
+     'font-weight':isSel?'700':'600',
+     'font-size':'10',
+     style:'cursor:pointer',
+     text:shortVal
+    },[el('svg:title',{text:`${b.label} : ${fmtMetric(b.total,progMetric)}`})]));
+   }
+  }
 
   const hitW=buckets.length>1?Math.max(16,colStep):48;
   const hit=el('svg:rect',{
@@ -1018,6 +1045,7 @@ function drawProgress(r){
 }
 
 function render(){
+ updateFilterBadge();
  const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
  info(r.length?`${r.length} sortie(s), ${km.toFixed(1)} km au total`:(acts.length?'Aucune sortie pour ces critères.':''));
  const list=$('list');
@@ -1069,14 +1097,21 @@ function drawMap(r){
  map.invalidateSize();
  if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5);
 }
+function updateFilterBadge(){
+ const hasFilter=Boolean($('q').value.trim()||$('from').value||$('to').value||selGroup||selSub||$('min-km').value||$('max-km').value||$('min-asc').value||$('max-asc').value||sortBy!=='date'||!sortDesc);
+ $('fbadge').classList.toggle('hide',!hasFilter);
+}
 function setView(v){
  view=v;
+ updateFilterBadge();
  $('map').style.display=v==='map'?'block':'none';
  $('list').classList.toggle('hide',v!=='list');
  $('progress').classList.toggle('hide',v!=='progress');
+ $('filters-panel').classList.toggle('hide',v!=='filters');
  $('tl').setAttribute('aria-pressed',String(v==='list'));
  $('tm').setAttribute('aria-pressed',String(v==='map'));
  $('tp').setAttribute('aria-pressed',String(v==='progress'));
+ $('tf').setAttribute('aria-pressed',String(v==='filters'));
  render();
 }
 function period(p){const n=new Date(),iso=d=>d.toISOString().slice(0,10);
@@ -1118,9 +1153,23 @@ $('reset-metrics').onclick=()=>{
 };
 syncSortUi();
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.p));
+$('reset-all-filters').onclick=()=>{
+ $('q').value='';
+ $('from').value='';
+ $('to').value='';
+ selGroup='';
+ selSub='';
+ ['min-km','max-km','min-asc','max-asc'].forEach(i=>$(i).value='');
+ sortBy='date';
+ sortDesc=true;
+ syncSortUi();
+ types();
+ render();
+};
 $('tl').onclick=()=>setView('list');
 $('tm').onclick=()=>setView('map');
 $('tp').onclick=()=>setView('progress');
+$('tf').onclick=()=>setView('filters');
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
 $('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();boot();info('')}};
