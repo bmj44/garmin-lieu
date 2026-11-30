@@ -113,6 +113,29 @@
   <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li></ol>
   <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
  <section id="app" class="hide">
+  <div class="filter-menu" style="margin-bottom:.65rem">
+   <div class="sort-row" style="margin-top:0;padding-top:0;border-top:0">
+    <label>Trier par
+     <select id="sort-by" aria-label="Critère de tri">
+      <option value="date">Date</option>
+      <option value="km">Distance (km)</option>
+      <option value="asc">Dénivelé positif (m)</option>
+      <option value="dur">Durée</option>
+     </select>
+    </label>
+    <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
+     <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl">Décroissant</span>
+    </button>
+   </div>
+  </div>
+  <div class="filter-menu">
+   <div class="filter-menu-hd">
+    <span>Recherche &amp; Période</span>
+    <button type="button" id="reset-all-filters" class="reset-btn">Tout réinitialiser</button>
+   </div>
+   <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
+   <div class="row chips" style="margin-bottom:0"><button type="button" data-p="year" aria-pressed="false">Cette année</button><button type="button" data-p="12m" aria-pressed="false">12 derniers mois</button><button type="button" data-p="all" aria-pressed="true">Tout</button></div>
+  </div>
   <div class="tabs">
    <button id="tl" aria-pressed="true">Liste</button>
    <button id="tm" aria-pressed="false">Carte</button>
@@ -120,15 +143,6 @@
    <button id="tf" aria-pressed="false">Filtres <span id="fbadge" class="hide">•</span></button>
   </div>
   <div id="filters-panel" class="hide">
-   <div class="filter-menu">
-    <div class="filter-menu-hd">
-     <span>Recherche &amp; Période</span>
-     <button type="button" id="reset-all-filters" class="reset-btn">Tout réinitialiser</button>
-    </div>
-    <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
-    <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
-    <div class="row chips" style="margin-bottom:0"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
-   </div>
    <div id="sport-bar" class="sport-bar" aria-label="Filtre par sport">
     <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
     <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
@@ -149,19 +163,6 @@
       <span class="metric-sep">à</span>
       <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
      </div>
-    </div>
-    <div class="sort-row">
-     <label>Trier par
-      <select id="sort-by" aria-label="Critère de tri">
-       <option value="date">Date</option>
-       <option value="km">Distance (km)</option>
-       <option value="asc">Dénivelé positif (m)</option>
-       <option value="dur">Durée</option>
-      </select>
-     </label>
-     <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
-      <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl">Décroissant</span>
-     </button>
     </div>
    </div>
   </div>
@@ -314,7 +315,7 @@ const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCas
 const hm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
 const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
 const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',sortBy='date',sortDesc=true,progGran='month',progMetric='km',selectedBucketKey='';
+let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',periodMode='all',sortBy='date',sortDesc=true,progGran='month',progMetric='km',selectedBucketKey='';
 const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
 
 /* ---- Lieu : précision réduite (~1,1 km) pour préserver la vie privée ---- */
@@ -706,10 +707,21 @@ function matchSport(a){
  return label(a.t)===selSub;
 }
 const parseOptNum=id=>{const v=parseFloat($(id).value);return Number.isFinite(v)&&v>=0?v:null};
+function getPeriodBounds(){
+ const now=new Date();
+ if(periodMode==='year'){
+  return {f:Date.UTC(now.getUTCFullYear(),0,1)/1000,t:1e12};
+ }
+ if(periodMode==='12m'){
+  const d=new Date(now);
+  d.setUTCFullYear(d.getUTCFullYear()-1);
+  return {f:d.getTime()/1000,t:1e12};
+ }
+ return {f:0,t:1e12};
+}
 function filtered(){
  const q=norm($('q').value),
-  f=$('from').value?Date.parse($('from').value)/1000:0,
-  t=$('to').value?Date.parse($('to').value)/1000+86399:1e12,
+  {f,t}=getPeriodBounds(),
   minKm=parseOptNum('min-km'),
   maxKm=parseOptNum('max-km'),
   minAsc=parseOptNum('min-asc'),
@@ -1097,8 +1109,14 @@ function drawMap(r){
  map.invalidateSize();
  if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5);
 }
+function syncPeriodUi(){
+ document.querySelectorAll('[data-p]').forEach(b=>{
+  b.setAttribute('aria-pressed',String(b.dataset.p===periodMode));
+ });
+}
 function updateFilterBadge(){
- const hasFilter=Boolean($('q').value.trim()||$('from').value||$('to').value||selGroup||selSub||$('min-km').value||$('max-km').value||$('min-asc').value||$('max-asc').value||sortBy!=='date'||!sortDesc);
+ syncPeriodUi();
+ const hasFilter=Boolean(selGroup||selSub||$('min-km').value||$('max-km').value||$('min-asc').value||$('max-asc').value);
  $('fbadge').classList.toggle('hide',!hasFilter);
 }
 function setView(v){
@@ -1114,16 +1132,17 @@ function setView(v){
  $('tf').setAttribute('aria-pressed',String(v==='filters'));
  render();
 }
-function period(p){const n=new Date(),iso=d=>d.toISOString().slice(0,10);
- if(p==='year'){$('from').value=n.getFullYear()+'-01-01';$('to').value=iso(n)}
- else if(p==='12m'){const d=new Date(n);d.setFullYear(d.getFullYear()-1);$('from').value=iso(d);$('to').value=iso(n)}
- else{$('from').value='';$('to').value=''}render()}
+function period(p){
+ periodMode=(p==='year'||p==='12m')?p:'all';
+ syncPeriodUi();
+ render();
+}
 function boot(){const has=acts.length>0;
  $('empty').classList.toggle('hide',has);$('app').classList.toggle('hide',!has);$('clear').classList.toggle('hide',!has);
  if(has){types();render()}}
 
 let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
-['from','to','min-km','max-km','min-asc','max-asc'].forEach(i=>{
+['min-km','max-km','min-asc','max-asc'].forEach(i=>{
  $(i).onchange=render;
  if($(i).type==='number')$(i).oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
 });
@@ -1155,13 +1174,13 @@ syncSortUi();
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.p));
 $('reset-all-filters').onclick=()=>{
  $('q').value='';
- $('from').value='';
- $('to').value='';
+ periodMode='all';
  selGroup='';
  selSub='';
  ['min-km','max-km','min-asc','max-asc'].forEach(i=>$(i).value='');
  sortBy='date';
  sortDesc=true;
+ syncPeriodUi();
  syncSortUi();
  types();
  render();
