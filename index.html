@@ -536,8 +536,9 @@ function matchSport(a){
  return label(a.t)===selSub;
 }
 function filtered(){
- const q=norm($('q').value),ty=selGroup;(void ty);
-  f=$('from').value?Date.parse($('from').value)/1000:0, t=$('to').value?Date.parse($('to').value)/1000+86399:1e12;
+ const q=norm($('q').value),
+  f=$('from').value?Date.parse($('from').value)/1000:0,
+  t=$('to').value?Date.parse($('to').value)/1000+86399:1e12;
  return acts.filter(a=>a.ts>=f&&a.ts<=t&&matchSport(a)&&(!q||(/^\d+$/.test(q)
   ?(a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q)))
   :(norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q))))).sort((a,b)=>b.ts-a.ts);
