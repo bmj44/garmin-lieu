@@ -103,6 +103,8 @@
  .sub-bubble:hover{border-color:#39ff88;background:#12241a;color:#fff}
  .sub-bubble[aria-pressed="true"]{background:linear-gradient(135deg,#16994b 0%,#5eff9f 160%);color:#06110a;border-color:#5eff9f;font-weight:600}
  .sub-bubble .cnt{font-size:.72rem;opacity:.88}
+ .filter-popover-wrap{position:relative}
+ .filter-popover{position:absolute;top:.35rem;left:0;right:0;z-index:1200;background:linear-gradient(155deg,#0b1510 0%,#0c2618 100%);border:1px solid rgba(57,255,136,.42);border-radius:14px;padding:.75rem;box-shadow:0 16px 40px rgba(0,0,0,.78)}
 </style></head><body>
 <header><h1>Mes sorties par lieu</h1><button id="imp">Importer</button></header>
 <input id="file" type="file" multiple accept=".fit,.gpx,.json,.zip" class="hide">
@@ -142,26 +144,28 @@
    <button id="tp" aria-pressed="false">Progrès</button>
    <button id="tf" aria-pressed="false">Filtres <span id="fbadge" class="hide">•</span></button>
   </div>
-  <div id="filters-panel" class="hide">
-   <div id="sport-bar" class="sport-bar" aria-label="Filtre par sport">
-    <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
-    <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
-   </div>
-   <div id="metrics-menu" class="filter-menu" role="region" aria-label="Filtres Distance et Dénivelé">
-    <div class="filter-menu-hd">
-     <span>Filtres Distance &amp; Dénivelé</span>
-     <button type="button" id="reset-metrics" class="reset-btn">Réinitialiser</button>
+  <div class="filter-popover-wrap">
+   <div id="filters-panel" class="filter-popover hide" role="region" aria-label="Menu des filtres">
+    <div id="sport-bar" class="sport-bar" aria-label="Filtre par sport">
+     <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
+     <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
     </div>
-    <div class="row" style="margin-bottom:0">
-     <div class="metric-group">
-      <label>Distance min (km)<input id="min-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
-      <span class="metric-sep">à</span>
-      <label>Distance max (km)<input id="max-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
+    <div id="metrics-menu" class="filter-menu" style="margin-bottom:0" role="region" aria-label="Filtres Distance et Dénivelé">
+     <div class="filter-menu-hd">
+      <span>Filtres Distance &amp; Dénivelé</span>
+      <button type="button" id="reset-metrics" class="reset-btn">Réinitialiser</button>
      </div>
-     <div class="metric-group">
-      <label>Dénivelé min (m)<input id="min-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
-      <span class="metric-sep">à</span>
-      <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
+     <div class="row" style="margin-bottom:0">
+      <div class="metric-group">
+       <label>Distance min (km)<input id="min-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
+       <span class="metric-sep">à</span>
+       <label>Distance max (km)<input id="max-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
+      </div>
+      <div class="metric-group">
+       <label>Dénivelé min (m)<input id="min-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
+       <span class="metric-sep">à</span>
+       <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
+      </div>
      </div>
     </div>
    </div>
@@ -1119,17 +1123,22 @@ function updateFilterBadge(){
  const hasFilter=Boolean(selGroup||selSub||$('min-km').value||$('max-km').value||$('min-asc').value||$('max-asc').value);
  $('fbadge').classList.toggle('hide',!hasFilter);
 }
+let filtersOpen=false;
+function setFiltersMenu(open){
+ filtersOpen=Boolean(open);
+ $('filters-panel').classList.toggle('hide',!filtersOpen);
+ $('tf').setAttribute('aria-pressed',String(filtersOpen));
+ $('tf').setAttribute('aria-expanded',String(filtersOpen));
+}
 function setView(v){
  view=v;
  updateFilterBadge();
  $('map').style.display=v==='map'?'block':'none';
  $('list').classList.toggle('hide',v!=='list');
  $('progress').classList.toggle('hide',v!=='progress');
- $('filters-panel').classList.toggle('hide',v!=='filters');
  $('tl').setAttribute('aria-pressed',String(v==='list'));
  $('tm').setAttribute('aria-pressed',String(v==='map'));
  $('tp').setAttribute('aria-pressed',String(v==='progress'));
- $('tf').setAttribute('aria-pressed',String(v==='filters'));
  render();
 }
 function period(p){
@@ -1188,7 +1197,21 @@ $('reset-all-filters').onclick=()=>{
 $('tl').onclick=()=>setView('list');
 $('tm').onclick=()=>setView('map');
 $('tp').onclick=()=>setView('progress');
-$('tf').onclick=()=>setView('filters');
+$('tf').setAttribute('aria-expanded','false');
+$('tf').onclick=e=>{
+ e.stopPropagation();
+ setFiltersMenu(!filtersOpen);
+};
+document.addEventListener('click',e=>{
+ if(!filtersOpen)return;
+ const panel=$('filters-panel');
+ const btn=$('tf');
+ if(panel.contains(e.target)||btn.contains(e.target))return;
+ setFiltersMenu(false);
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&filtersOpen)setFiltersMenu(false);
+});
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
 $('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();boot();info('')}};
