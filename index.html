@@ -53,7 +53,18 @@
  td{color:#e4f4ea}
  th:first-child,td:first-child{text-align:left}
  dialog h2{font-size:1.12rem;margin:0;color:#6dff9e}
- dialog form{text-align:right;margin-top:.6rem}
+ dialog form{margin:0}
+
+ .filter-menu{background:linear-gradient(135deg,rgba(12,23,17,.95) 0%,rgba(12,35,22,.92) 100%);border:1px solid rgba(57,255,136,.26);border-radius:12px;padding:.65rem .75rem;margin-bottom:.65rem}
+ .filter-menu-hd{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.45rem;font-size:.82rem;color:#9ec4ad;font-weight:600}
+ .filter-menu-hd button.reset-btn{padding:.22rem .6rem;font-size:.78rem;border-radius:999px;background:#0b140f;color:#cfe8d8;border-color:rgba(74,245,140,.28)}
+ .filter-menu-hd button.reset-btn:hover{border-color:#39ff88;color:#fff}
+ .metric-group{display:flex;align-items:flex-end;gap:.4rem;flex:1 1 13rem;flex-wrap:wrap}
+ .metric-group label{flex:1 1 5.5rem}
+ .metric-sep{color:#7bffae;font-size:.85rem;padding-bottom:.55rem}
+ .dlg-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end;align-items:center;margin-top:.75rem}
+ .dlg-note{font-size:.8rem;color:#9ec4ad;margin:.5rem 0 0;line-height:1.4}
+
  footer{margin-top:1.5rem;text-align:center}
  footer button{font-size:.85rem;color:#9ec0ab;background:#0b130f;border-color:rgba(74,245,140,.22)}
 
@@ -86,6 +97,24 @@
    <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
   </div>
   <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
+  <div id="metrics-menu" class="filter-menu" role="region" aria-label="Filtres Distance et Dénivelé">
+   <div class="filter-menu-hd">
+    <span>Filtres Distance &amp; Dénivelé</span>
+    <button type="button" id="reset-metrics" class="reset-btn">Réinitialiser</button>
+   </div>
+   <div class="row" style="margin-bottom:0">
+    <div class="metric-group">
+     <label>Distance min (km)<input id="min-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
+     <span class="metric-sep">à</span>
+     <label>Distance max (km)<input id="max-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
+    </div>
+    <div class="metric-group">
+     <label>Dénivelé min (m)<input id="min-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
+     <span class="metric-sep">à</span>
+     <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
+    </div>
+   </div>
+  </div>
   <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
   <div class="tabs"><button id="tl" aria-pressed="true">Liste</button><button id="tm" aria-pressed="false">Carte</button></div>
   <ul id="list"></ul><div id="map"></div>
@@ -93,13 +122,20 @@
  <div id="info" role="status"></div>
  <footer><button id="clear" class="hide">Effacer toutes les données de cet appareil</button></footer>
 </main>
-<dialog id="dlg"><div id="dbody"></div><form method="dialog"><button class="main">Fermer</button></form></dialog>
+<dialog id="dlg">
+ <div id="dbody"></div>
+ <div class="dlg-actions">
+  <button type="button" id="exp-garmin">Exporter vers Garmin (.gpx)</button>
+  <form method="dialog"><button class="main">Fermer</button></form>
+ </div>
+ <p id="dnote" class="dlg-note"></p>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="core.js"></script>
 <script>
 'use strict';
-const {parseFit,parseGarminJson,parseGpx,label,sportGroup}=GarminCore;
+const {parseFit,parseGarminJson,parseGpx,buildGpx,label,sportGroup}=GarminCore;
 const $=id=>document.getElementById(id);
 const el=(tag,props={},children=[])=>{
  const node=document.createElement(tag);
@@ -171,6 +207,15 @@ function sanitizeActivity(a){
  ['asc','desc','hr','hrmax','cal','el'].forEach(k=>{const v=cleanNum(a[k],0,1e7);if(v!==undefined)out[k]=v});
  if(Array.isArray(a.laps)){
   out.laps=a.laps.slice(0,500).filter(l=>Array.isArray(l)).map(l=>[cleanNum(l[0],0,1e5)??null,cleanNum(l[1],0,1e8)??null,cleanNum(l[2],0,300)??null]);
+ }
+ if(Array.isArray(a.trk)&&a.trk.length>1){
+  const cleanTrk=a.trk.slice(0,2000).filter(p=>Array.isArray(p)&&validLatLng(p[0],p[1])).map(p=>[
+   Math.round(p[0]*1e6)/1e6,
+   Math.round(p[1]*1e6)/1e6,
+   cleanNum(p[2],-1000,12000)??null,
+   cleanNum(p[3],0,1e11)??null
+  ]);
+  if(cleanTrk.length>1)out.trk=cleanTrk;
  }
  const wx=sanitizeWeather(a.wx);
  if(wx)out.wx=wx;
@@ -345,7 +390,7 @@ async function placeAll(){
 const MAX_FILE_BYTES=150*1024*1024;
 const MAX_ZIP_ENTRIES=2000;
 const key=ts=>Math.floor(ts/10);
-const EXTRA=['asc','desc','hr','hrmax','cal','el','laps'];
+const EXTRA=['asc','desc','hr','hrmax','cal','el','laps','trk'];
 const fill=(ex,r)=>{let ch=false;EXTRA.forEach(k=>{if(r[k]!=null&&ex[k]==null){ex[k]=r[k];ch=true}});return ch};
 async function handle(name,buf,out,depth){
  if(!buf||buf.byteLength>MAX_FILE_BYTES)return;
@@ -445,6 +490,24 @@ async function openDetail(ts){
  }
  const poor=a.asc==null&&a.hr==null&&a.cal==null&&!hasLaps;
  if(poor)body.append(el('p',{text:'Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.'}));
+ const expBtn=$('exp-garmin');
+ const noteEl=$('dnote');
+ const hasFullTrack=Array.isArray(a.trk)&&a.trk.length>1;
+ expBtn.onclick=()=>{
+  const gpx=buildGpx(a);
+  if(!gpx)return;
+  const safeSlug=(a.n||label(a.t)||'trace-garmin').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'trace-garmin';
+  const blob=new Blob([gpx],{type:'application/gpx+xml;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const link=el('a',{href:url,download:`${safeSlug}.gpx`});
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+ };
+ noteEl.textContent=hasFullTrack
+  ?'Fichier GPX généré avec la trace complète ('+a.trk.length+' pts) : importe-le dans Garmin Connect (Parcours / Entraînement) ou copie-le dans le dossier GARMIN/NewFiles de ta montre.'
+  :'Fichier GPX généré à partir du point de départ (réimporte le fichier .fit ou .gpx d’origine pour inclure toutes les balises du tracé).';
  $('dlg').showModal();
 }
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
@@ -535,13 +598,25 @@ function matchSport(a){
  if(!selSub)return true;
  return label(a.t)===selSub;
 }
+const parseOptNum=id=>{const v=parseFloat($(id).value);return Number.isFinite(v)&&v>=0?v:null};
 function filtered(){
  const q=norm($('q').value),
   f=$('from').value?Date.parse($('from').value)/1000:0,
-  t=$('to').value?Date.parse($('to').value)/1000+86399:1e12;
- return acts.filter(a=>a.ts>=f&&a.ts<=t&&matchSport(a)&&(!q||(/^\d+$/.test(q)
-  ?(a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q)))
-  :(norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q))))).sort((a,b)=>b.ts-a.ts);
+  t=$('to').value?Date.parse($('to').value)/1000+86399:1e12,
+  minKm=parseOptNum('min-km'),
+  maxKm=parseOptNum('max-km'),
+  minAsc=parseOptNum('min-asc'),
+  maxAsc=parseOptNum('max-asc');
+ return acts.filter(a=>{
+  if(a.ts<f||a.ts>t||!matchSport(a))return false;
+  if(minKm!=null&&a.km<minKm)return false;
+  if(maxKm!=null&&a.km>maxKm)return false;
+  if(minAsc!=null&&(a.asc==null||a.asc<minAsc))return false;
+  if(maxAsc!=null&&(a.asc==null||a.asc>maxAsc))return false;
+  if(!q)return true;
+  if(/^\d+$/.test(q))return a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q));
+  return norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q);
+ }).sort((a,b)=>b.ts-a.ts);
 }
 function render(){
  const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
@@ -601,7 +676,14 @@ function boot(){const has=acts.length>0;
  if(has){types();render()}}
 
 let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
-['from','to'].forEach(i=>$(i).onchange=render);
+['from','to','min-km','max-km','min-asc','max-asc'].forEach(i=>{
+ $(i).onchange=render;
+ if($(i).type==='number')$(i).oninput=()=>{clearTimeout(tm);tm=setTimeout(render,200)};
+});
+$('reset-metrics').onclick=()=>{
+ ['min-km','max-km','min-asc','max-asc'].forEach(i=>$(i).value='');
+ render();
+};
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.p));
 $('tl').onclick=()=>setView('list');$('tm').onclick=()=>setView('map');
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();

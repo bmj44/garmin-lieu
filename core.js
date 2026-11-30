@@ -85,7 +85,7 @@
     const end = Math.min(hs + dv.getUint32(4, true), buf.byteLength);
     const defs = Object.create(null);
     let p = hs, session = null, rec = null, steps = 0;
-    const laps = [];
+    const laps = [], trk = [];
     const MAX_STEPS = 2000000;
 
     while (p < end) {
@@ -121,14 +121,26 @@
       const recSize = d.fields.reduce((acc, f) => acc + f.s, 0) + d.dev;
       if (recSize <= 0 || p + recSize > end) break;
 
-      if ((d.g === 18 && !session) || (d.g === 19 && laps.length < 500) || (d.g === 20 && !(rec && rec.lat != null))) {
+      if ((d.g === 18 && !session) || (d.g === 19 && laps.length < 500) || (d.g === 20 && (trk.length < 2000 || !(rec && rec.lat != null)))) {
         const o = Object.create(null);
         let q = p;
         for (const f of d.fields) { o[f.n] = rd(dv, q, f.s, f.t, d.le); q += f.s; }
         if (d.g === 18) session = o;
         else if (d.g === 19) laps.push([o[9] != null ? Math.round(o[9] / 100) / 1000 : null, o[8] != null ? Math.round(o[8] / 1000) : null, o[15]]);
-        else if (o[0] != null && o[1] != null) rec = { lat: o[0], lng: o[1], ts: o[253] };
-        else if (!rec) rec = { lat: null, ts: o[253] };
+        else if (d.g === 20) {
+          if (o[0] != null && o[1] != null) {
+            const pLat = Math.round(o[0] * SEMI * 1e6) / 1e6;
+            const pLng = Math.round(o[1] * SEMI * 1e6) / 1e6;
+            const alt = typeof o[2] === 'number' ? Math.round(((o[2] / 5) - 500) * 10) / 10 : null;
+            const pTs = typeof o[253] === 'number' ? o[253] + FIT_EPOCH : null;
+            if (validLatLng(pLat, pLng) && trk.length < 2000) {
+              trk.push([pLat, pLng, alt, pTs]);
+            }
+            if (!(rec && rec.lat != null)) rec = { lat: o[0], lng: o[1], ts: o[253] };
+          } else if (!rec) {
+            rec = { lat: null, ts: o[253] };
+          }
+        }
       }
       p += recSize;
     }
@@ -157,7 +169,8 @@
       km: session[9] != null ? Math.max(0, Math.round(session[9] / 1000) / 100) : 0,
       asc: session[22], desc: session[23], hr: session[16], hrmax: session[17], cal: session[11],
       el: session[7] != null ? Math.max(0, Math.round(session[7] / 1000)) : undefined,
-      laps: laps.length > 1 ? laps : undefined
+      laps: laps.length > 1 ? laps : undefined,
+      trk: trk.length > 1 ? trk : undefined
     };
   }
 
@@ -252,6 +265,22 @@
     const tyEl = trk.getElementsByTagName('type')[0];
     const nmEl = trk.getElementsByTagName('name')[0];
 
+    const trkPts = [];
+    const step = Math.max(1, Math.ceil(coords.length / 2000));
+    for (let i = 0; i < coords.length; i += step) {
+      const c = coords[i];
+      const eleEl = c.pt.getElementsByTagName('ele')[0];
+      const eleNum = eleEl && eleEl.textContent ? Number(eleEl.textContent.trim()) : NaN;
+      const ele = Number.isFinite(eleNum) ? Math.round(eleNum * 10) / 10 : null;
+      const ptTs = getTime(c.pt);
+      trkPts.push([
+        Math.round(c.lat * 1e6) / 1e6,
+        Math.round(c.lng * 1e6) / 1e6,
+        ele,
+        ptTs != null ? Math.round(ptTs) : null
+      ]);
+    }
+
     return {
       ts: Math.round(t0),
       lat: coords[0].lat,
@@ -259,11 +288,60 @@
       sport: tyEl ? (cleanStr(tyEl.textContent.toLowerCase(), 60) || 'other') : 'other',
       s: t1 && t1 >= t0 ? Math.round(t1 - t0) : 0,
       km: Math.round(km * 100) / 100,
-      name: nmEl ? cleanStr(nmEl.textContent, 140) : null
+      name: nmEl ? cleanStr(nmEl.textContent, 140) : null,
+      trk: trkPts.length > 1 ? trkPts : undefined
     };
   }
 
-  const api = Object.freeze({ parseFit, parseGarminJson, parseGpx, label, sportGroup });
+    function escapeXml(s) {
+    return String(s || '').replace(/[<>&'"]/g, ch => ({
+      '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;'
+    }[ch]));
+  }
+
+  function buildGpx(act) {
+    if (!act || !validLatLng(act.lat, act.lng)) return null;
+    const title = cleanStr(act.n || label(act.t), 120) || 'Trace Garmin';
+    const sportLbl = cleanStr(label(act.t), 60) || 'other';
+    const isoStart = act.ts ? new Date(act.ts * 1000).toISOString() : new Date().toISOString();
+    const pts = Array.isArray(act.trk) && act.trk.length > 1
+      ? act.trk
+      : [[act.lat, act.lng, typeof act.ele === 'number' ? act.ele : null, act.ts || null]];
+
+    const trkptLines = [];
+    for (const p of pts) {
+      if (!Array.isArray(p) || !validLatLng(p[0], p[1])) continue;
+      const parts = [`      <trkpt lat="${p[0]}" lon="${p[1]}">`];
+      if (typeof p[2] === 'number' && Number.isFinite(p[2])) {
+        parts.push(`        <ele>${p[2]}</ele>`);
+      }
+      if (typeof p[3] === 'number' && Number.isFinite(p[3]) && p[3] > 0) {
+        parts.push(`        <time>${new Date(p[3] * 1000).toISOString()}</time>`);
+      }
+      parts.push('      </trkpt>');
+      trkptLines.push(parts.join('\n'));
+    }
+    if (!trkptLines.length) return null;
+
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="Mes sorties par lieu" xmlns="http://www.topografix.com/GPX/1/1">',
+      '  <metadata>',
+      `    <name>${escapeXml(title)}</name>`,
+      `    <time>${escapeXml(isoStart)}</time>`,
+      '  </metadata>',
+      '  <trk>',
+      `    <name>${escapeXml(title)}</name>`,
+      `    <type>${escapeXml(sportLbl)}</type>`,
+      '    <trkseg>',
+      trkptLines.join('\n'),
+      '    </trkseg>',
+      '  </trk>',
+      '</gpx>'
+    ].join('\n');
+  }
+
+  const api = Object.freeze({ parseFit, parseGarminJson, parseGpx, buildGpx, label, sportGroup });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GarminCore = api;
 })(this);
