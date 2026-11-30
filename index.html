@@ -852,35 +852,105 @@ function drawProgress(r){
   svg.append(el('svg:text',{x:padL-6,y:y+4,'text-anchor':'end',fill:'#9ec4ad','font-size':'11',text:tickLbl}));
  }
 
- const colStep=plotW/buckets.length;
- const barW=Math.min(44,Math.max(12,colStep*0.62));
+ const colStep=buckets.length>1?plotW/(buckets.length-1):plotW;
+ const getX=idx=>buckets.length>1?padL+colStep*idx:padL+plotW/2;
+ const getY=val=>padT+plotH*(1-Math.min(1,Math.max(0,val/maxVal)));
 
- buckets.forEach((b,idx)=>{
-  const cx=padL+colStep*(idx+0.5);
-  const x=cx-barW/2;
-  let curY=padT+plotH;
-  for(const st of sportsSorted){
-   const sv=b.bySport.get(st.group)||0;
-   if(sv<=0)continue;
-   const bh=Math.max(2,(sv/maxVal)*plotH);
-   curY-=bh;
-   const rect=el('svg:rect',{
-    x:x.toFixed(1),
-    y:curY.toFixed(1),
-    width:barW.toFixed(1),
-    height:bh.toFixed(1),
-    rx:'3',
-    fill:sportColor(st.group),
-    opacity:b.key===selectedBucketKey?'1':'0.82',
+ // Courbe principale (total de la période) + zone dégradée légère
+ if(buckets.length>1){
+  const areaPts=buckets.map((b,idx)=>`${getX(idx).toFixed(1)},${getY(b.total).toFixed(1)}`);
+  const areaD=`M ${getX(0).toFixed(1)},${(padT+plotH).toFixed(1)} L ${areaPts.join(' L ')} L ${getX(buckets.length-1).toFixed(1)},${(padT+plotH).toFixed(1)} Z`;
+  svg.append(el('svg:path',{
+   d:areaD,
+   fill:'rgba(57,255,136,0.12)',
+   stroke:'none'
+  }));
+  const lineD=buckets.map((b,idx)=>`${idx===0?'M':'L'} ${getX(idx).toFixed(1)},${getY(b.total).toFixed(1)}`).join(' ');
+  svg.append(el('svg:path',{
+   d:lineD,
+   fill:'none',
+   stroke:'#39ff88',
+   'stroke-width':'2.5',
+   'stroke-linejoin':'round',
+   'stroke-linecap':'round'
+  }));
+ }
+
+ // Courbes et points par famille d'activité
+ for(const st of sportsSorted){
+  const col=sportColor(st.group);
+  const pts=buckets.map((b,idx)=>({
+   idx,
+   x:getX(idx),
+   y:getY(b.bySport.get(st.group)||0),
+   val:b.bySport.get(st.group)||0,
+   b
+  }));
+  if(pts.length>1){
+   const subD=pts.map((p,i)=>`${i===0?'M':'L'} ${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+   svg.append(el('svg:path',{
+    d:subD,
+    fill:'none',
+    stroke:col,
+    'stroke-width':'1.6',
+    opacity:'0.75',
+    'stroke-linejoin':'round',
+    'stroke-linecap':'round'
+   }));
+  }
+  for(const p of pts){
+   if(p.val<=0)continue;
+   const isSel=p.b.key===selectedBucketKey;
+   const dot=el('svg:circle',{
+    cx:p.x.toFixed(1),
+    cy:p.y.toFixed(1),
+    r:isSel?'5.5':'3.8',
+    fill:col,
+    stroke:'#07130d',
+    'stroke-width':isSel?'2':'1.2',
+    opacity:isSel?'1':'0.92',
     style:'cursor:pointer'
    });
-   rect.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
-   svg.append(rect);
+   dot.onclick=()=>{selectedBucketKey=p.b.key;drawProgress(r)};
+   svg.append(dot);
   }
+ }
+
+ // Points principaux (total) + zones cliquables + étiquettes d'axe
+ buckets.forEach((b,idx)=>{
+  const cx=getX(idx);
+  const cy=getY(b.total);
+  const isSel=b.key===selectedBucketKey;
+
+  if(isSel){
+   svg.append(el('svg:line',{
+    x1:cx.toFixed(1),
+    y1:padT,
+    x2:cx.toFixed(1),
+    y2:(padT+plotH).toFixed(1),
+    stroke:'rgba(109,255,158,0.35)',
+    'stroke-dasharray':'3 3',
+    'stroke-width':'1.2'
+   }));
+  }
+
+  const mainDot=el('svg:circle',{
+   cx:cx.toFixed(1),
+   cy:cy.toFixed(1),
+   r:isSel?'6':'4.2',
+   fill:isSel?'#6dff9e':'#0c1812',
+   stroke:'#39ff88',
+   'stroke-width':isSel?'2.5':'2',
+   style:'cursor:pointer'
+  });
+  mainDot.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
+  svg.append(mainDot);
+
+  const hitW=buckets.length>1?Math.max(16,colStep):48;
   const hit=el('svg:rect',{
-   x:(cx-colStep/2).toFixed(1),
+   x:(cx-hitW/2).toFixed(1),
    y:padT,
-   width:colStep.toFixed(1),
+   width:hitW.toFixed(1),
    height:plotH+padB,
    fill:'transparent',
    style:'cursor:pointer'
@@ -888,14 +958,14 @@ function drawProgress(r){
   hit.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
   svg.append(hit);
 
-  const showLbl=buckets.length<=12||idx%2===0||idx===buckets.length-1||b.key===selectedBucketKey;
+  const showLbl=buckets.length<=12||idx%2===0||idx===buckets.length-1||isSel;
   if(showLbl){
    svg.append(el('svg:text',{
     x:cx.toFixed(1),
     y:H-10,
     'text-anchor':'middle',
-    fill:b.key===selectedBucketKey?'#6dff9e':'#a8ccb6',
-    'font-weight':b.key===selectedBucketKey?'700':'400',
+    fill:isSel?'#6dff9e':'#a8ccb6',
+    'font-weight':isSel?'700':'400',
     'font-size':'11',
     text:b.label
    }));
@@ -914,7 +984,7 @@ function drawProgress(r){
    .map(([g,v])=>`${g}: ${fmtMetric(v,progMetric)}`);
   if(breakdown.length)detailParts.push(breakdown.join(' · '));
  }
- const detailBox=el('div',{class:'chart-detail',text:detailParts.join(' — ')||'Clique sur une barre pour inspecter la période.'});
+ const detailBox=el('div',{class:'chart-detail',text:detailParts.join(' — ')||'Clique sur un point pour inspecter la période.'});
 
  const card=el('div',{class:'prog-card'},[
   el('div',{class:'prog-toolbar'},[granBar,metBar]),
