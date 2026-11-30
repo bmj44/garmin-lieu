@@ -1,9 +1,11 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#14524a">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://geo.api.gouv.fr https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <title>Mes sorties par lieu</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 <style>
  *{box-sizing:border-box}
  body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#f4f7f6;color:#1d2b2a}
@@ -50,7 +52,7 @@
   <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li></ol>
   <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
  <section id="app" class="hide">
-  <div class="row"><input id="q" class="wide" type="search" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu">
+  <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu">
    <select id="type" aria-label="Sport"><option value="">Tous les sports</option></select></div>
   <div class="row"><label>Du<input id="from" type="date"></label><label>Au<input id="to" type="date"></label></div>
   <div class="row chips"><button data-p="year">Cette année</button><button data-p="12m">12 derniers mois</button><button data-p="all">Tout</button></div>
@@ -61,73 +63,192 @@
  <footer><button id="clear" class="hide">Effacer toutes les données de cet appareil</button></footer>
 </main>
 <dialog id="dlg"><div id="dbody"></div><form method="dialog"><button class="main">Fermer</button></form></dialog>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="core.js"></script>
 <script>
+'use strict';
 const {parseFit,parseGarminJson,parseGpx,label}=GarminCore;
 const $=id=>document.getElementById(id);
-const LS={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const el=(tag,props={},children=[])=>{
+ const node=document.createElement(tag);
+ for(const [k,v] of Object.entries(props)){
+  if(k==='text')node.textContent=String(v??'');
+  else if(k==='dataset')Object.assign(node.dataset,v);
+  else if(v!=null)node.setAttribute(k,String(v));
+ }
+ for(const ch of children)if(ch!=null)node.append(typeof ch==='string'?document.createTextNode(ch):ch);
+ return node;
+};
+const validLatLng=(lat,lng)=>typeof lat==='number'&&typeof lng==='number'&&Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180;
+const cleanStr=(s,max=120)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,max):null;
+const cleanNum=(n,min=-1e9,max=1e9)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max?n:undefined;
+
+function sanitizeActivity(a){
+ if(!a||typeof a!=='object')return null;
+ const ts=cleanNum(a.ts,0,1e11);
+ const lat=cleanNum(a.lat,-90,90),lng=cleanNum(a.lng,-180,180);
+ if(ts===undefined||lat===undefined||lng===undefined)return null;
+ const out={
+  ts:Math.round(ts),
+  n:cleanStr(a.n,140),
+  t:cleanStr(a.t,60)||'other',
+  km:cleanNum(a.km,0,1e5)??0,
+  s:cleanNum(a.s,0,1e8)??0,
+  lat,lng,
+  src:a.src==='j'?'j':'f'
+ };
+ if(a.g===1){
+  out.g=1;
+  out.c=cleanStr(a.c,100);
+  out.cp=cleanStr(a.cp,120);
+  out.dc=cleanStr(a.dc,10);
+  out.dn=cleanStr(a.dn,100);
+  out.p=cleanStr(a.p,100);
+ }
+ ['asc','desc','hr','hrmax','cal','el'].forEach(k=>{const v=cleanNum(a[k],0,1e7);if(v!==undefined)out[k]=v});
+ if(Array.isArray(a.laps)){
+  out.laps=a.laps.slice(0,500).filter(l=>Array.isArray(l)).map(l=>[cleanNum(l[0],0,1e5)??null,cleanNum(l[1],0,1e8)??null,cleanNum(l[2],0,300)??null]);
+ }
+ return out;
+}
+
+const LS={
+ getActs(){
+  try{
+   const v=JSON.parse(localStorage.getItem('g_acts'));
+   return Array.isArray(v)?v.map(sanitizeActivity).filter(Boolean):[];
+  }catch{return []}
+ },
+ getGeo(){
+  try{
+   const v=JSON.parse(localStorage.getItem('g_geo'));
+   const safe=Object.create(null);
+   if(v&&typeof v==='object'&&!Array.isArray(v)){
+    for(const [k,val] of Object.entries(v)){
+     if(/^-?\d+\.\d{1,3},-?\d+\.\d{1,3}$/.test(k)&&Array.isArray(val)&&val.length===5){
+      safe[k]=val.map(x=>cleanStr(x,100));
+     }
+    }
+   }
+   return safe;
+  }catch{return Object.create(null)}
+ },
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{info('Espace de stockage local saturé.')}}
+};
+
 const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const hm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
 const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
 const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let acts=LS.get('g_acts',[]),geo=LS.get('g_geo',{}),view='list',map,layer;
+let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer;
 const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
 
-/* ---- Lieu : communes françaises (geo.api.gouv.fr), sinon OpenStreetMap (Nominatim) ---- */
+/* ---- Lieu : précision réduite (~1,1 km) pour préserver la vie privée ---- */
 let nomLock=Promise.resolve();
 function nominatim(lat,lng){
  const run=nomLock.then(async()=>{
-  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=fr&lat=${lat}&lon=${lng}`);
-  const a=(await r.json()).address||{}; await sleep(1100);
-  return [a.city||a.town||a.village||a.municipality||a.county||null,a.postcode||'',null,a.state||a.county||null,a.country||null]});
- nomLock=run.catch(()=>{});return run}
+  const u=new URL('https://nominatim.openstreetmap.org/reverse');
+  u.searchParams.set('format','jsonv2');
+  u.searchParams.set('zoom','10');
+  u.searchParams.set('accept-language','fr');
+  u.searchParams.set('lat',String(lat));
+  u.searchParams.set('lon',String(lng));
+  const r=await fetch(u.toString(),{referrerPolicy:'no-referrer'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const data=await r.json();
+  const a=(data&&typeof data.address==='object'&&data.address)||{};
+  await sleep(1100);
+  return [
+   cleanStr(a.city||a.town||a.village||a.municipality||a.county,100),
+   cleanStr(a.postcode,30)||'',
+   null,
+   cleanStr(a.state||a.county,100),
+   cleanStr(a.country,100)
+  ];
+ });
+ nomLock=run.catch(()=>{});return run;
+}
 async function geocode(lat,lng){
- const k=lat.toFixed(3)+','+lng.toFixed(3); if(geo[k])return geo[k];
- try{const r=await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lng}&fields=nom,codesPostaux,departement&format=json`);
-  if(!r.ok)return null;const c=(await r.json())[0];
-  if(c)return geo[k]=[c.nom,(c.codesPostaux||[]).join(' '),c.departement.code,c.departement.nom,'France'];
-  return geo[k]=await nominatim(lat,lng)}catch{return null}}
+ if(!validLatLng(lat,lng))return null;
+ // Arrondi à 2 décimales (~1,1 km) : suffit pour la commune sans révéler l'adresse exacte
+ const rLat=Number(lat.toFixed(2)),rLng=Number(lng.toFixed(2));
+ const k=`${rLat.toFixed(2)},${rLng.toFixed(2)}`;
+ if(geo[k])return geo[k];
+ try{
+  const u=new URL('https://geo.api.gouv.fr/communes');
+  u.searchParams.set('lat',String(rLat));
+  u.searchParams.set('lon',String(rLng));
+  u.searchParams.set('fields','nom,codesPostaux,departement');
+  u.searchParams.set('format','json');
+  const r=await fetch(u.toString(),{referrerPolicy:'no-referrer'});
+  if(!r.ok)return null;
+  const list=await r.json();
+  const c=Array.isArray(list)?list[0]:null;
+  if(c&&c.nom){
+   return geo[k]=[
+    cleanStr(c.nom,100),
+    Array.isArray(c.codesPostaux)?cleanStr(c.codesPostaux.join(' '),120)||'':'',
+    c.departement?cleanStr(c.departement.code,10):null,
+    c.departement?cleanStr(c.departement.nom,100):null,
+    'France'
+   ];
+  }
+  return geo[k]=await nominatim(rLat,rLng);
+ }catch{return null}
+}
 async function placeAll(){
  const todo=acts.filter(a=>!a.g);let i=0,n=0;
  const worker=async()=>{while(i<todo.length){const a=todo[i++],g=await geocode(a.lat,a.lng);
   if(g){[a.c,a.cp,a.dc,a.dn,a.p]=g;a.g=1}
-  if(++n%10==0){info(`Recherche des lieux… ${n}/${todo.length}`);save()}}};
- await Promise.all([worker(),worker(),worker(),worker()]);save()}
+  if(++n%10===0){info(`Recherche des lieux… ${n}/${todo.length}`);save()}}};
+ await Promise.all([worker(),worker()]);save();
+}
 
 /* ---- Import ---- */
+const MAX_FILE_BYTES=150*1024*1024;
+const MAX_ZIP_ENTRIES=2000;
 const key=ts=>Math.floor(ts/10);
 const EXTRA=['asc','desc','hr','hrmax','cal','el','laps'];
 const fill=(ex,r)=>{let ch=false;EXTRA.forEach(k=>{if(r[k]!=null&&ex[k]==null){ex[k]=r[k];ch=true}});return ch};
 async function handle(name,buf,out,depth){
- name=name.toLowerCase();
+ if(!buf||buf.byteLength>MAX_FILE_BYTES)return;
+ name=String(name||'').toLowerCase();
  if(name.endsWith('.fit')){const r=parseFit(buf);if(r)out.push({...r,src:'f'})}
  else if(name.endsWith('.gpx')){const r=parseGpx(new TextDecoder().decode(buf));if(r)out.push({...r,src:'f'})}
  else if(name.endsWith('.json')){parseGarminJson(new TextDecoder().decode(buf)).forEach(r=>out.push({...r,src:'j'}))}
- else if(name.endsWith('.zip')&&depth<3){
+ else if(name.endsWith('.zip')&&depth<2){
   const z=await JSZip.loadAsync(buf);
-  for(const e of Object.values(z.files)){ if(e.dir||!/summarizedactivities.*\.json$|\.fit$|\.gpx$|\.zip$/i.test(e.name))continue;
-   try{await handle(e.name,await e.async('arraybuffer'),out,depth+1)}catch{}}}}
+  const entries=Object.values(z.files).slice(0,MAX_ZIP_ENTRIES);
+  for(const e of entries){
+   if(e.dir||e.name.includes('..')||!/summarizedactivities.*\.json$|\.fit$|\.gpx$|\.zip$/i.test(e.name))continue;
+   try{await handle(e.name,await e.async('arraybuffer'),out,depth+1)}catch{}
+  }
+ }
+}
 async function importFiles(files){
  const found=[];$('imp').disabled=true;
- for(const f of files){info('Lecture de '+f.name+'…');try{await handle(f.name,await f.arrayBuffer(),found,0)}catch(e){info('Fichier illisible : '+f.name)}}
+ for(const f of files){
+  if(f.size>MAX_FILE_BYTES){info('Fichier trop volumineux ignoré : '+f.name);continue}
+  info('Lecture de '+f.name+'…');
+  try{await handle(f.name,await f.arrayBuffer(),found,0)}catch{info('Fichier illisible : '+f.name)}
+ }
  const idx=new Map(acts.map(a=>[key(a.ts),a]));let added=0,skipped=0,upd=0;
- for(const r of found){
-  if(r.lat==null||r.lng==null){skipped++;continue}
+ for(const raw of found){
+  const r=sanitizeActivity({...raw,n:raw.name,t:raw.sport});
+  if(!r){skipped++;continue}
   const ex=idx.get(key(r.ts));
-  if(ex){if(r.src==='j'&&ex.src!=='j'){ex.n=r.name;ex.t=r.sport;ex.km=r.km;ex.s=r.s;ex.src='j'}
+  if(ex){if(r.src==='j'&&ex.src!=='j'){ex.n=r.n;ex.t=r.t;ex.km=r.km;ex.s=r.s;ex.src='j'}
    if(fill(ex,r))upd++;else skipped++;continue}
-  const a={ts:r.ts,n:r.name||null,t:r.sport,km:r.km,s:r.s,lat:r.lat,lng:r.lng,src:r.src};
-  EXTRA.forEach(k=>{if(r[k]!=null)a[k]=r[k]});
-  acts.push(a);idx.set(key(r.ts),a);added++}
+  acts.push(r);idx.set(key(r.ts),r);added++;
+ }
  save();boot();
  info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). Recherche des lieux…`);
  await placeAll();$('imp').disabled=false;types();render();
- info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). `+$('info').textContent)}
+ info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). `+$('info').textContent);
+}
 
-/* ---- Fiche détaillée ---- */
+/* ---- Fiche détaillée (DOM pur sans innerHTML) ---- */
 const RUN=/running|walking|hiking/;
 const pace=(s,km)=>{const sp=s/km,m=Math.floor(sp/60),r=Math.round(sp%60);return r===60?`${m+1}:00`:`${m}:${String(r).padStart(2,'0')}`};
 const ms=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
@@ -135,7 +256,8 @@ function openDetail(ts){
  const a=acts.find(x=>x.ts===ts);if(!a)return;
  const run=RUN.test(a.t),rows=[];
  rows.push(['Date',new Date(a.ts*1000).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'})]);
- rows.push(['Lieu de départ',[a.c,(a.cp||'').split(/[ -]/)[0]].filter(Boolean).join(' ')+(a.dc?` (${a.dn}, ${a.dc})`:(a.dn||a.p?` (${[a.dn,a.p].filter(Boolean).join(', ')})`:''))]);
+ const lieu=[a.c,(a.cp||'').split(/[ -]/)[0]].filter(Boolean).join(' ')+(a.dc?` (${a.dn}, ${a.dc})`:(a.dn||a.p?` (${[a.dn,a.p].filter(Boolean).join(', ')})`:''));
+ rows.push(['Lieu de départ',lieu||'Inconnu']);
  rows.push(['Distance',a.km+' km']);
  rows.push([a.el&&a.el>a.s+30?'Temps en mouvement':'Durée',hm(a.s)]);
  if(a.el&&a.el>a.s+30)rows.push(['Temps écoulé',hm(a.el)]);
@@ -145,44 +267,99 @@ function openDetail(ts){
  if(a.hr!=null)rows.push(['Fréquence cardiaque moyenne',a.hr+' bpm']);
  if(a.hrmax!=null)rows.push(['Fréquence cardiaque max',a.hrmax+' bpm']);
  if(a.cal!=null)rows.push(['Calories',a.cal+' kcal']);
- let laps='';
- if(a.laps&&a.laps.length){laps=`<table><thead><tr><th>Tour</th><th>Distance</th><th>Durée</th><th>${run?'Allure':'Vitesse'}</th><th>FC moy.</th></tr></thead><tbody>`+
-  a.laps.map((l,i)=>`<tr><td>${i+1}</td><td>${l[0]!=null?l[0].toFixed(2)+' km':''}</td><td>${l[1]!=null?ms(l[1]):''}</td><td>${l[0]&&l[1]?(run?pace(l[1],l[0]):(l[0]/(l[1]/3600)).toFixed(1)):''}</td><td>${l[2]!=null?l[2]:''}</td></tr>`).join('')+'</tbody></table>'}
- const poor=a.asc==null&&a.hr==null&&a.cal==null&&!laps;
- $('dbody').innerHTML=`<h2>${esc(a.n||label(a.t))}</h2><dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${laps}`+
-  (poor?'<p>Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.</p>':'');
- $('dlg').showModal()}
-$('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(+li.dataset.ts)});
-$('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(+li.dataset.ts)}}});
+
+ const body=$('dbody');
+ body.replaceChildren();
+ body.append(el('h2',{text:a.n||label(a.t)}));
+ const dl=el('dl');
+ for(const [k,v] of rows)dl.append(el('dt',{text:k}),el('dd',{text:v}));
+ body.append(dl);
+
+ const hasLaps=Array.isArray(a.laps)&&a.laps.length>0;
+ if(hasLaps){
+  const tbl=el('table',{},[
+   el('thead',{},[el('tr',{},[
+    el('th',{text:'Tour'}),el('th',{text:'Distance'}),el('th',{text:'Durée'}),
+    el('th',{text:run?'Allure':'Vitesse'}),el('th',{text:'FC moy.'})
+   ])]),
+   el('tbody',{},a.laps.map((l,i)=>el('tr',{},[
+    el('td',{text:i+1}),
+    el('td',{text:l[0]!=null?l[0].toFixed(2)+' km':''}),
+    el('td',{text:l[1]!=null?ms(l[1]):''}),
+    el('td',{text:l[0]&&l[1]?(run?pace(l[1],l[0]):(l[0]/(l[1]/3600)).toFixed(1)):''}),
+    el('td',{text:l[2]!=null?l[2]:''})
+   ])))
+  ]);
+  body.append(tbl);
+ }
+ const poor=a.asc==null&&a.hr==null&&a.cal==null&&!hasLaps;
+ if(poor)body.append(el('p',{text:'Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.'}));
+ $('dlg').showModal();
+}
+$('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
+$('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(Number(li.dataset.ts))}}});
 
 /* ---- Recherche, liste, carte ---- */
-function types(){const cur=$('type').value,t=[...new Set(acts.map(a=>label(a.t)))].sort();
- $('type').innerHTML='<option value="">Tous les sports</option>'+t.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('')}
+function types(){
+ const sel=$('type'),cur=sel.value,t=[...new Set(acts.map(a=>label(a.t)))].sort();
+ sel.replaceChildren(el('option',{value:'',text:'Tous les sports'}));
+ for(const x of t){
+  const opt=el('option',{value:x,text:x});
+  if(x===cur)opt.selected=true;
+  sel.append(opt);
+ }
+}
 function filtered(){
  const q=norm($('q').value),ty=$('type').value,
   f=$('from').value?Date.parse($('from').value)/1000:0, t=$('to').value?Date.parse($('to').value)/1000+86399:1e12;
  return acts.filter(a=>a.ts>=f&&a.ts<=t&&(!ty||label(a.t)===ty)&&(!q||(/^\d+$/.test(q)
   ?(a.dc===q||(a.cp||'').split(' ').some(c=>c.startsWith(q)))
-  :(norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q))))).sort((a,b)=>b.ts-a.ts)}
+  :(norm(a.c).includes(q)||norm(a.dn).includes(q)||norm(a.p).includes(q)||(a.dc&&norm(a.dc)===q))))).sort((a,b)=>b.ts-a.ts);
+}
 function render(){
  const r=filtered(),km=r.reduce((s,a)=>s+a.km,0);
  info(r.length?`${r.length} sortie(s), ${km.toFixed(1)} km au total`:(acts.length?'Aucune sortie pour ces critères.':''));
- $('list').innerHTML=r.slice(0,300).map(a=>`<li data-ts="${a.ts}" tabindex="0" role="button"><div><b>${esc(a.n||label(a.t))}</b>
-  <small>${esc(a.c||(a.g?'Lieu inconnu':'Lieu en cours de recherche'))} ${esc((a.cp||'').split(/[ -]/)[0])}</small>
-  <small>${a.dc?esc(a.dn)+' ('+esc(a.dc)+')':esc([a.dn,a.p].filter(Boolean).join(', '))}</small></div>
-  <div class="r">${a.km} km<small>${hm(a.s)}</small><small>${fd(a.ts)}</small></div></li>`).join('');
- if(r.length>300)$('list').insertAdjacentHTML('beforeend','<li>Affichage limité aux 300 plus récentes : précise ta recherche.</li>');
- if(view==='map')drawMap(r)}
+ const list=$('list');
+ list.replaceChildren();
+ for(const a of r.slice(0,300)){
+  const line1=`${a.c||(a.g?'Lieu inconnu':'Lieu en cours de recherche')} ${(a.cp||'').split(/[ -]/)[0]}`.trim();
+  const line2=a.dc?`${a.dn} (${a.dc})`:[a.dn,a.p].filter(Boolean).join(', ');
+  list.append(el('li',{dataset:{ts:a.ts},tabindex:'0',role:'button'},[
+   el('div',{},[
+    el('b',{text:a.n||label(a.t)}),
+    el('small',{text:line1}),
+    el('small',{text:line2})
+   ]),
+   el('div',{class:'r'},[
+    `${a.km} km`,
+    el('small',{text:hm(a.s)}),
+    el('small',{text:fd(a.ts)})
+   ])
+  ]));
+ }
+ if(r.length>300)list.append(el('li',{text:'Affichage limité aux 300 plus récentes : précise ta recherche.'}));
+ if(view==='map')drawMap(r);
+}
 function drawMap(r){
  if(!map){map=L.map('map',{preferCanvas:true});
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);layer=L.layerGroup().addTo(map)}
  layer.clearLayers();
- r.forEach(a=>L.circleMarker([a.lat,a.lng],{radius:6,color:'#14524a',fillColor:'#e0a100',fillOpacity:.85,weight:2})
-  .bindPopup(`<b>${esc(a.n||label(a.t))}</b><br>${fd(a.ts)}, ${a.km} km, ${hm(a.s)}<br>${esc(a.c||'')}`).addTo(layer));
+ r.forEach(a=>{
+  const pop=el('div',{},[
+   el('b',{text:a.n||label(a.t)}),
+   el('br'),
+   `${fd(a.ts)}, ${a.km} km, ${hm(a.s)}`,
+   el('br'),
+   a.c||''
+  ]);
+  L.circleMarker([a.lat,a.lng],{radius:6,color:'#14524a',fillColor:'#e0a100',fillOpacity:.85,weight:2})
+   .bindPopup(pop).addTo(layer);
+ });
  map.invalidateSize();
- if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5)}
+ if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5);
+}
 function setView(v){view=v;$('map').style.display=v==='map'?'block':'none';$('list').classList.toggle('hide',v==='map');
- $('tl').setAttribute('aria-pressed',v==='list');$('tm').setAttribute('aria-pressed',v==='map');render()}
+ $('tl').setAttribute('aria-pressed',String(v==='list'));$('tm').setAttribute('aria-pressed',String(v==='map'));render()}
 function period(p){const n=new Date(),iso=d=>d.toISOString().slice(0,10);
  if(p==='year'){$('from').value=n.getFullYear()+'-01-01';$('to').value=iso(n)}
  else if(p==='12m'){const d=new Date(n);d.setFullYear(d.getFullYear()-1);$('from').value=iso(d);$('to').value=iso(n)}
@@ -197,7 +374,7 @@ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>period(b.dataset.
 $('tl').onclick=()=>setView('list');$('tm').onclick=()=>setView('map');
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
-$('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo={};save();boot();info('')}};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+$('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();boot();info('')}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:'./'});
 boot();placeAll().then(()=>{types();render()});
 </script></body></html>

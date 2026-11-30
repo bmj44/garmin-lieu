@@ -1,22 +1,31 @@
 /* Lecture des données Garmin : fichiers FIT, GPX et export JSON (summarizedActivities). Aucune dépendance. */
 (function (root) {
+  'use strict';
   const SEMI = 180 / 2147483648, FIT_EPOCH = 631065600;
-  const LABELS = {running:'Course à pied',trail_running:'Trail',treadmill_running:'Tapis de course',cycling:'Vélo',
-    road_biking:'Vélo de route',mountain_biking:'VTT',gravel_cycling:'Gravel',indoor_cycling:'Vélo en salle',
-    walking:'Marche',hiking:'Randonnée',lap_swimming:'Natation',open_water_swimming:'Natation en eau libre',
-    swimming:'Natation',rowing:'Aviron',resort_skiing:'Ski alpin',soccer:'Football',basketball:'Basket',
-    tennis:'Tennis',paddling:'Pagaie',stand_up_paddleboarding:'Paddle',kayaking:'Kayak',mobility:'Mobilité',training:'Entraînement',fitness_equipment:'Cardio',other:'Autre'};
-  const FIT_SPORT = {0:'other',1:'running',2:'cycling',4:'fitness_equipment',5:'swimming',10:'training',11:'walking',15:'rowing',17:'hiking'};
-  const SIZE = {0:1,1:1,2:1,3:2,4:2,5:4,6:4,10:1,11:2,12:4};
+  const LABELS = {
+    running: 'Course à pied', trail_running: 'Trail', treadmill_running: 'Tapis de course', cycling: 'Vélo',
+    road_biking: 'Vélo de route', mountain_biking: 'VTT', gravel_cycling: 'Gravel', indoor_cycling: 'Vélo en salle',
+    walking: 'Marche', hiking: 'Randonnée', lap_swimming: 'Natation', open_water_swimming: 'Natation en eau libre',
+    swimming: 'Natation', rowing: 'Aviron', resort_skiing: 'Ski alpin', soccer: 'Football', basketball: 'Basket',
+    tennis: 'Tennis', paddling: 'Pagaie', stand_up_paddleboarding: 'Paddle', kayaking: 'Kayak',
+    mobility: 'Mobilité', training: 'Entraînement', fitness_equipment: 'Cardio', other: 'Autre'
+  };
+  const FIT_SPORT = { 0: 'other', 1: 'running', 2: 'cycling', 4: 'fitness_equipment', 5: 'swimming', 10: 'training', 11: 'walking', 15: 'rowing', 17: 'hiking' };
+  const SIZE = { 0: 1, 1: 1, 2: 1, 3: 2, 4: 2, 5: 4, 6: 4, 10: 1, 11: 2, 12: 4 };
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+
+  const validLatLng = (lat, lng) => typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  const cleanStr = (s, max = 120) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : null;
 
   function label(k) {
-    k = String(k || 'other').toLowerCase().replace(/_v\d+$/, '');
-    return LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ');
+    k = String(k || 'other').toLowerCase().replace(/[^a-z0-9_]/g, '').replace(/_v\d+$/, '');
+    if (Object.prototype.hasOwnProperty.call(LABELS, k)) return LABELS[k];
+    return k ? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ') : 'Autre';
   }
 
   function rd(dv, p, s, t, le) {
     t &= 31;
-    if (SIZE[t] !== s) return null;
+    if (SIZE[t] !== s || p < 0 || p + s > dv.byteLength) return null;
     let v;
     switch (t) {
       case 0: case 2: case 10: v = dv.getUint8(p); return v === 255 ? null : v;
@@ -31,116 +40,185 @@
 
   /** Lit un fichier FIT et renvoie {ts, lat, lng, sport, s, km} ou null si ce n'est pas une activité. */
   function parseFit(buf) {
+    if (!(buf instanceof ArrayBuffer) || buf.byteLength < 14 || buf.byteLength > 100 * 1024 * 1024) return null;
     const dv = new DataView(buf);
-    if (buf.byteLength < 14 || String.fromCharCode(dv.getUint8(8), dv.getUint8(9), dv.getUint8(10), dv.getUint8(11)) !== '.FIT') return null;
-    const hs = dv.getUint8(0), end = Math.min(hs + dv.getUint32(4, true), buf.byteLength);
-    const defs = {};
-    let p = hs, session = null, rec = null;
+    if (String.fromCharCode(dv.getUint8(8), dv.getUint8(9), dv.getUint8(10), dv.getUint8(11)) !== '.FIT') return null;
+    const hs = dv.getUint8(0);
+    if (hs < 12 || hs >= buf.byteLength) return null;
+    const end = Math.min(hs + dv.getUint32(4, true), buf.byteLength);
+    const defs = Object.create(null);
+    let p = hs, session = null, rec = null, steps = 0;
     const laps = [];
+    const MAX_STEPS = 2000000;
+
     while (p < end) {
+      if (++steps > MAX_STEPS) return null;
       const h = dv.getUint8(p++);
       let local, isDef = false, hasDev = false;
       if (h & 0x80) local = (h >> 5) & 3;
       else { local = h & 15; isDef = !!(h & 0x40); hasDev = !!(h & 0x20); }
       if (isDef) {
+        if (p + 5 > end) break;
         p++;
         const le = dv.getUint8(p++) === 0, g = dv.getUint16(p, le); p += 2;
         const nf = dv.getUint8(p++), fields = [];
-        for (let i = 0; i < nf; i++) { fields.push({n: dv.getUint8(p), s: dv.getUint8(p + 1), t: dv.getUint8(p + 2)}); p += 3; }
+        if (p + nf * 3 > end) break;
+        for (let i = 0; i < nf; i++) {
+          const s = dv.getUint8(p + 1);
+          if (s === 0) return null;
+          fields.push({ n: dv.getUint8(p), s, t: dv.getUint8(p + 2) });
+          p += 3;
+        }
         let dev = 0;
-        if (hasDev) { const nd = dv.getUint8(p++); for (let i = 0; i < nd; i++) { dev += dv.getUint8(p + 1); p += 3; } }
-        defs[local] = {le, g, fields, dev};
+        if (hasDev) {
+          if (p + 1 > end) break;
+          const nd = dv.getUint8(p++);
+          if (p + nd * 3 > end) break;
+          for (let i = 0; i < nd; i++) { dev += dv.getUint8(p + 1); p += 3; }
+        }
+        defs[local] = { le, g, fields, dev };
         continue;
       }
       const d = defs[local];
       if (!d) break;
-      if ((d.g === 18 && !session) || d.g === 19 || (d.g === 20 && !(rec && rec.lat != null))) {
-        const o = {};
+      const recSize = d.fields.reduce((acc, f) => acc + f.s, 0) + d.dev;
+      if (recSize <= 0 || p + recSize > end) break;
+
+      if ((d.g === 18 && !session) || (d.g === 19 && laps.length < 500) || (d.g === 20 && !(rec && rec.lat != null))) {
+        const o = Object.create(null);
         let q = p;
         for (const f of d.fields) { o[f.n] = rd(dv, q, f.s, f.t, d.le); q += f.s; }
         if (d.g === 18) session = o;
         else if (d.g === 19) laps.push([o[9] != null ? Math.round(o[9] / 100) / 1000 : null, o[8] != null ? Math.round(o[8] / 1000) : null, o[15]]);
-        else if (o[0] != null && o[1] != null) rec = {lat: o[0], lng: o[1], ts: o[253]};
-        else if (!rec) rec = {lat: null, ts: o[253]};
+        else if (o[0] != null && o[1] != null) rec = { lat: o[0], lng: o[1], ts: o[253] };
+        else if (!rec) rec = { lat: null, ts: o[253] };
       }
-      for (const f of d.fields) p += f.s;
-      p += d.dev;
+      p += recSize;
     }
     if (!session) return null;
-    let lat = session[3], lng = session[4];
-    if ((lat == null || lng == null) && rec && rec.lat != null) { lat = rec.lat; lng = rec.lng; }
+    let rawLat = session[3], rawLng = session[4];
+    if ((rawLat == null || rawLng == null) && rec && rec.lat != null) { rawLat = rec.lat; rawLng = rec.lng; }
     const t0 = session[2] != null ? session[2] : (rec && rec.ts);
-    if (t0 == null) return null;
+    if (t0 == null || typeof t0 !== 'number') return null;
+    const lat = rawLat != null ? rawLat * SEMI : null;
+    const lng = rawLng != null ? rawLng * SEMI : null;
+    if (!validLatLng(lat, lng)) return null;
     const secs = session[8] != null ? session[8] : session[7];
     return {
       ts: t0 + FIT_EPOCH,
-      lat: lat != null ? lat * SEMI : null, lng: lng != null ? lng * SEMI : null,
+      lat, lng,
       sport: FIT_SPORT[session[5]] || 'other',
-      s: secs != null ? Math.round(secs / 1000) : 0,
-      km: session[9] != null ? Math.round(session[9] / 1000) / 100 : 0,   // cm -> km
+      s: secs != null ? Math.max(0, Math.round(secs / 1000)) : 0,
+      km: session[9] != null ? Math.max(0, Math.round(session[9] / 1000) / 100) : 0,
       asc: session[22], desc: session[23], hr: session[16], hrmax: session[17], cal: session[11],
-      el: session[7] != null ? Math.round(session[7] / 1000) : undefined,
+      el: session[7] != null ? Math.max(0, Math.round(session[7] / 1000)) : undefined,
       laps: laps.length > 1 ? laps : undefined
     };
   }
 
   /** Export Garmin (summarizedActivities.json). Détecte seul les unités (cm/m, ms/s). */
   function parseGarminJson(text) {
+    if (typeof text !== 'string' || text.length > 80 * 1024 * 1024) return [];
     let data;
-    try { data = JSON.parse(text); } catch (e) { return []; }
+    try { data = JSON.parse(text); } catch { return []; }
     const out = [];
+    const seen = new WeakSet();
+
     function push(o) {
       let lat = o.startLatitude, lng = o.startLongitude;
-      if (lat == null || lng == null) return;
+      if (typeof lat !== 'number' || typeof lng !== 'number') return;
       if (Math.abs(lat) > 180 || Math.abs(lng) > 180) { lat *= SEMI; lng *= SEMI; }
+      if (!validLatLng(lat, lng)) return;
       let ts = o.beginTimestamp != null ? o.beginTimestamp : (o.startTimeGmt != null ? o.startTimeGmt : o.startTimeLocal);
       if (typeof ts === 'string') ts = Date.parse(ts);
-      if (typeof ts !== 'number' || !isFinite(ts)) return;
+      if (typeof ts !== 'number' || !Number.isFinite(ts)) return;
       if (ts > 1e11) ts = ts / 1000;
       let dur = o.duration != null ? o.duration : (o.movingDuration != null ? o.movingDuration : o.elapsedDuration);
-      dur = (dur || 0) / 1000;                                 // export Garmin : durées en millisecondes
-      let dist = o.distance || 0;
-      const cm = dur && dist / dur > 30;                       // plus de 30 m/s : c'était des centimètres
+      dur = (typeof dur === 'number' && Number.isFinite(dur) ? dur : 0) / 1000;
+      let dist = typeof o.distance === 'number' && Number.isFinite(o.distance) ? o.distance : 0;
+      const cm = dur > 0 && dist / dur > 30;
       dist = cm ? dist / 100 : dist;
-      const num = x => (typeof x === 'number' && isFinite(x) ? x : undefined);
+      const num = x => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
       const elev = x => (num(x) === undefined ? undefined : Math.round(cm ? x / 100 : x));
       let t = o.activityType;
       t = t && typeof t === 'object' ? t.typeKey : (t || o.sportType || 'other');
-      out.push({ts: Math.round(ts), lat, lng, sport: String(t).toLowerCase(), s: Math.round(dur),
-        km: Math.round(dist / 10) / 100, name: o.name || null,
+      out.push({
+        ts: Math.round(ts), lat, lng,
+        sport: cleanStr(String(t).toLowerCase(), 60) || 'other',
+        s: Math.max(0, Math.round(dur)),
+        km: Math.max(0, Math.round(dist / 10) / 100),
+        name: cleanStr(o.name, 140),
         asc: elev(o.elevationGain), desc: elev(o.elevationLoss),
-        hr: num(o.avgHr) && Math.round(o.avgHr), hrmax: num(o.maxHr) && Math.round(o.maxHr),
-        cal: num(o.calories) && Math.round(o.calories / 4.184)});   // l'export donne des kilojoules
+        hr: num(o.avgHr) && Math.round(o.avgHr),
+        hrmax: num(o.maxHr) && Math.round(o.maxHr),
+        cal: num(o.calories) && Math.round(o.calories / 4.184)
+      });
     }
-    (function walk(o) {
-      if (Array.isArray(o)) return o.forEach(walk);
-      if (o && typeof o === 'object') {
-        if ('startLatitude' in o || 'beginTimestamp' in o || 'activityId' in o) return push(o);
-        Object.values(o).forEach(walk);
+
+    (function walk(o, depth) {
+      if (!o || typeof o !== 'object' || depth > 20 || seen.has(o)) return;
+      seen.add(o);
+      if (Array.isArray(o)) { for (const item of o) walk(item, depth + 1); return; }
+      if ('startLatitude' in o || 'beginTimestamp' in o || 'activityId' in o) { push(o); return; }
+      for (const k of Object.keys(o)) {
+        if (!FORBIDDEN_KEYS.has(k)) walk(o[k], depth + 1);
       }
-    })(data);
+    })(data, 0);
     return out;
   }
 
-  /** GPX : premier point, durée et distance cumulée. */
+  /** GPX : parsing XML sécurisé via DOMParser. */
   function parseGpx(text) {
-    const pts = [...text.matchAll(/<trkpt[^>]*lat="([-\d.]+)"[^>]*lon="([-\d.]+)"[^>]*>([\s\S]*?)<\/trkpt>/g)];
+    if (typeof text !== 'string' || text.length > 50 * 1024 * 1024 || typeof DOMParser === 'undefined') return null;
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror')) return null;
+    const pts = [...doc.getElementsByTagName('trkpt')];
     if (!pts.length) return null;
-    const time = s => { const m = /<time>([^<]+)<\/time>/.exec(s); return m ? Date.parse(m[1]) / 1000 : null; };
+
+    const coords = [];
+    for (const pt of pts) {
+      const lat = Number(pt.getAttribute('lat'));
+      const lng = Number(pt.getAttribute('lon'));
+      if (validLatLng(lat, lng)) coords.push({ pt, lat, lng });
+    }
+    if (!coords.length) return null;
+
+    const getTime = el => {
+      const tEl = el ? el.getElementsByTagName('time')[0] : null;
+      if (!tEl || !tEl.textContent) return null;
+      const ms = Date.parse(tEl.textContent.trim());
+      return Number.isFinite(ms) ? ms / 1000 : null;
+    };
+
     const R = Math.PI / 180;
     let km = 0;
-    for (let i = 1; i < pts.length; i++) {
-      const a = [+pts[i - 1][1] * R, +pts[i - 1][2] * R], b = [+pts[i][1] * R, +pts[i][2] * R];
+    for (let i = 1; i < coords.length; i++) {
+      const a = [coords[i - 1].lat * R, coords[i - 1].lng * R];
+      const b = [coords[i].lat * R, coords[i].lng * R];
       const x = Math.sin((b[0] - a[0]) / 2) ** 2 + Math.cos(a[0]) * Math.cos(b[0]) * Math.sin((b[1] - a[1]) / 2) ** 2;
-      km += 12742 * Math.asin(Math.sqrt(x));
+      km += 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
     }
-    const t0 = time(pts[0][3]) || time(text), t1 = time(pts[pts.length - 1][3]);
-    const ty = /<type>([^<]+)<\/type>/.exec(text), nm = /<name>([^<]+)<\/name>/.exec(text);
+
+    const t0 = getTime(coords[0].pt) || getTime(doc.documentElement);
+    const t1 = getTime(coords[coords.length - 1].pt);
     if (t0 == null) return null;
-    return {ts: Math.round(t0), lat: +pts[0][1], lng: +pts[0][2], sport: ty ? ty[1].toLowerCase() : 'other',
-      s: t1 ? Math.round(t1 - t0) : 0, km: Math.round(km * 100) / 100, name: nm ? nm[1] : null};
+
+    const trk = doc.getElementsByTagName('trk')[0] || doc.documentElement;
+    const tyEl = trk.getElementsByTagName('type')[0];
+    const nmEl = trk.getElementsByTagName('name')[0];
+
+    return {
+      ts: Math.round(t0),
+      lat: coords[0].lat,
+      lng: coords[0].lng,
+      sport: tyEl ? (cleanStr(tyEl.textContent.toLowerCase(), 60) || 'other') : 'other',
+      s: t1 && t1 >= t0 ? Math.round(t1 - t0) : 0,
+      km: Math.round(km * 100) / 100,
+      name: nmEl ? cleanStr(nmEl.textContent, 140) : null
+    };
   }
 
-  const api = {parseFit, parseGarminJson, parseGpx, label};
-  if (typeof module !== 'undefined') module.exports = api; else root.GarminCore = api;
+  const api = Object.freeze({ parseFit, parseGarminJson, parseGpx, label });
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.GarminCore = api;
 })(this);
