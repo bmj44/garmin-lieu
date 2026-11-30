@@ -9,8 +9,14 @@
 <style>
  *{box-sizing:border-box}
  body{margin:0;font:16px/1.45 system-ui,sans-serif;min-height:100dvh;background:linear-gradient(160deg,#060908 0%,#0b1410 52%,#072214 100%);color:#eef8f2}
- header{background:linear-gradient(90deg,#070b09 0%,#0b2617 58%,#104626 100%);color:#e8fff0;padding:.85rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-bottom:1px solid rgba(57,255,136,.32);box-shadow:0 4px 18px rgba(0,0,0,.55)}
+ header{background:linear-gradient(90deg,#070b09 0%,#0b2617 58%,#104626 100%);color:#e8fff0;padding:.8rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border-bottom:1px solid rgba(57,255,136,.32);box-shadow:0 4px 18px rgba(0,0,0,.55)}
  h1{font-size:1.15rem;margin:0;letter-spacing:.01em;color:#f3fff7}
+ .hd-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+ .hd-sort{display:inline-flex;align-items:center;gap:.3rem;background:rgba(8,18,13,.65);border:1px solid rgba(57,255,136,.28);border-radius:9px;padding:.15rem .25rem}
+ .hd-sort-lbl{font-size:.76rem;color:#9fc2ad;padding-left:.25rem;white-space:nowrap}
+ .hd-sort select{padding:.34rem .45rem;font-size:.82rem;border-radius:7px;background:#0a150f;color:#e7f7ed;border:1px solid rgba(74,245,140,.22)}
+ .hd-sort .dir-btn{padding:.34rem .5rem;font-size:.82rem;border-radius:7px;background:#0a150f;color:#cfead9;border:1px solid rgba(74,245,140,.22)}
+ .hd-sort .dir-btn:hover{border-color:#39ff88;background:#12251a;color:#fff}
  main{max-width:56rem;margin:0 auto;padding:1rem}
  input,select,button{font:inherit;padding:.55rem .72rem;border:1px solid rgba(74,245,140,.32);border-radius:9px;background:#0c1410;color:#eef8f2}
  input::placeholder{color:#8aa896}
@@ -103,10 +109,32 @@
  .sub-bubble:hover{border-color:#39ff88;background:#12241a;color:#fff}
  .sub-bubble[aria-pressed="true"]{background:linear-gradient(135deg,#16994b 0%,#5eff9f 160%);color:#06110a;border-color:#5eff9f;font-weight:600}
  .sub-bubble .cnt{font-size:.72rem;opacity:.88}
+ .home-sport-strip{margin-bottom:.7rem;padding:.55rem .7rem;border-radius:12px;background:rgba(10,20,15,.72);border:1px solid rgba(57,255,136,.2)}
+ .home-sport-strip .sport-bubbles{gap:.38rem}
+ .home-sport-strip .bubble{padding:.32rem .72rem;font-size:.84rem;box-shadow:none}
+ .home-sport-strip .bubble .cnt{font-size:.72rem;padding:.06rem .38rem}
+ .home-sport-strip .sub-bubbles{margin-top:.45rem;padding:.38rem .58rem;border-radius:11px;background:rgba(12,28,19,.88)}
  .filter-popover-wrap{position:relative}
  .filter-popover{position:absolute;top:.35rem;left:0;right:0;z-index:1200;background:linear-gradient(155deg,#0b1510 0%,#0c2618 100%);border:1px solid rgba(57,255,136,.42);border-radius:14px;padding:.75rem;box-shadow:0 16px 40px rgba(0,0,0,.78)}
 </style></head><body>
-<header><h1>Mes sorties par lieu</h1><button id="imp">Importer</button></header>
+<header>
+ <h1>Mes sorties par lieu</h1>
+ <div class="hd-actions">
+  <div class="hd-sort" aria-label="Tri des sorties">
+   <span class="hd-sort-lbl">Trier</span>
+   <select id="sort-by" aria-label="Critère de tri">
+    <option value="date">Date</option>
+    <option value="km">Distance</option>
+    <option value="asc">D+ (m)</option>
+    <option value="dur">Durée</option>
+   </select>
+   <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
+    <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl" class="hide">Décroissant</span>
+   </button>
+  </div>
+  <button id="imp">Importer</button>
+ </div>
+</header>
 <input id="file" type="file" multiple accept=".fit,.gpx,.json,.zip" class="hide">
 <main>
  <section id="empty" class="help hide"><b>Aucune sortie pour l’instant.</b>
@@ -115,21 +143,6 @@
   <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li></ol>
   <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
  <section id="app" class="hide">
-  <div class="filter-menu" style="margin-bottom:.65rem">
-   <div class="sort-row" style="margin-top:0;padding-top:0;border-top:0">
-    <label>Trier par
-     <select id="sort-by" aria-label="Critère de tri">
-      <option value="date">Date</option>
-      <option value="km">Distance (km)</option>
-      <option value="asc">Dénivelé positif (m)</option>
-      <option value="dur">Durée</option>
-     </select>
-    </label>
-    <button type="button" id="sort-dir" class="dir-btn" aria-pressed="true" title="Inverser l'ordre de tri">
-     <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl">Décroissant</span>
-    </button>
-   </div>
-  </div>
   <div class="filter-menu">
    <div class="filter-menu-hd">
     <span>Recherche &amp; Période</span>
@@ -137,6 +150,10 @@
    </div>
    <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
    <div class="row chips" style="margin-bottom:0"><button type="button" data-p="year" aria-pressed="false">Cette année</button><button type="button" data-p="12m" aria-pressed="false">12 derniers mois</button><button type="button" data-p="all" aria-pressed="true">Tout</button></div>
+  </div>
+  <div id="home-sport-strip" class="home-sport-strip" aria-label="Filtres rapides par sport">
+   <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
+   <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
   </div>
   <div class="tabs">
    <button id="tl" aria-pressed="true">Liste</button>
@@ -146,10 +163,6 @@
   </div>
   <div class="filter-popover-wrap">
    <div id="filters-panel" class="filter-popover hide" role="region" aria-label="Menu des filtres">
-    <div id="sport-bar" class="sport-bar" aria-label="Filtre par sport">
-     <div id="sport-groups" class="sport-bubbles" role="group" aria-label="Familles de sports"></div>
-     <div id="sport-subs" class="sub-bubbles hide" role="group" aria-label="Sous-disciplines"></div>
-    </div>
     <div id="metrics-menu" class="filter-menu" style="margin-bottom:0" role="region" aria-label="Filtres Distance et Dénivelé">
      <div class="filter-menu-hd">
       <span>Filtres Distance &amp; Dénivelé</span>
@@ -662,11 +675,17 @@ function types(){
  const sortedGroups=[...groups.keys()].sort((a,b)=>a==='Autres'?1:b==='Autres'?-1:a.localeCompare(b,'fr'));
  for(const g of sortedGroups){
   const infoG=groups.get(g);
-  wrap.append(makeBubble(g,infoG.count,selGroup===g,()=>{
+  const btn=makeBubble(g,infoG.count,selGroup===g,()=>{
    if(selGroup===g){selGroup='';selSub=''}
    else{selGroup=g;selSub=''}
    types();render();
-  }));
+  });
+  btn.addEventListener('mouseenter',()=>{
+   if(selGroup!==g){
+    selGroup=g;selSub='';types();render();
+   }
+  });
+  wrap.append(btn);
  }
 
  const subWrap=$('sport-subs');
