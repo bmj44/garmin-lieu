@@ -319,7 +319,7 @@ const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCas
 const hm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
 const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
 const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',periodMode='all',sortBy='date',sortDesc=true,progGran='month',progMetric='km',selectedBucketKey='';
+let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',periodMode='all',sortBy='date',sortDesc=true,progGran='month',progMetric='km',selectedBucketKey='',progZoom=null;
 const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
 
 /* ---- Lieu : précision réduite (~1,1 km) pour préserver la vie privée ---- */
@@ -798,13 +798,7 @@ function drawProgress(r){
   return;
  }
 
- const totalKm=r.reduce((s,a)=>s+(a.km||0),0);
- const totalAsc=r.reduce((s,a)=>s+(a.asc||0),0);
- const totalSec=r.reduce((s,a)=>s+(a.s||0),0);
- const totalCnt=r.length;
-
  const bucketsMap=new Map();
- const sportTotals=new Map();
  for(const a of r){
   const b=bucketInfo(a.ts,progGran);
   const g=sportGroup(a.t);
@@ -817,13 +811,44 @@ function drawProgress(r){
   entry.km+=a.km||0;
   entry.asc+=a.asc||0;
   entry.sec+=a.s||0;
+ }
 
+ let buckets=[...bucketsMap.values()].sort((a,b)=>a.sort-b.sort);
+ if(progZoom&&progZoom.gran===progGran){
+  const i0=buckets.findIndex(b=>b.key===progZoom.startKey);
+  const i1=buckets.findIndex(b=>b.key===progZoom.endKey);
+  if(i0!==-1&&i1!==-1){
+   const lo=Math.min(i0,i1),hi=Math.max(i0,i1);
+   if(hi>lo)buckets=buckets.slice(lo,hi+1);
+   else progZoom=null;
+  }else{
+   progZoom=null;
+  }
+ }else if(progZoom&&progZoom.gran!==progGran){
+  progZoom=null;
+ }
+ if(!progZoom)buckets=buckets.slice(-24);
+
+ const sportTotals=new Map();
+ let totalKm=0,totalAsc=0,totalSec=0,totalCnt=0;
+ for(const b of buckets){
+  totalKm+=b.km;totalAsc+=b.asc;totalSec+=b.sec;totalCnt+=b.count;
+  for(const [g,mv] of b.bySport.entries()){
+   if(!sportTotals.has(g))sportTotals.set(g,{group:g,count:0,km:0,asc:0,sec:0});
+   const st=sportTotals.get(g);
+   st.km+=b.bySport.get(g)&&progMetric==='km'?mv:0;
+  }
+ }
+ // Recalcul propre des totaux par sport sur les buckets affichés
+ sportTotals.clear();
+ for(const a of r){
+  const b=bucketInfo(a.ts,progGran);
+  if(!buckets.some(x=>x.key===b.key))continue;
+  const g=sportGroup(a.t);
   if(!sportTotals.has(g))sportTotals.set(g,{group:g,count:0,km:0,asc:0,sec:0});
   const st=sportTotals.get(g);
   st.count++;st.km+=a.km||0;st.asc+=a.asc||0;st.sec+=a.s||0;
  }
-
- const buckets=[...bucketsMap.values()].sort((a,b)=>a.sort-b.sort).slice(-24);
  if(!selectedBucketKey||!buckets.some(b=>b.key===selectedBucketKey)){
   selectedBucketKey=buckets[buckets.length-1]?.key||'';
  }
@@ -843,9 +868,17 @@ function drawProgress(r){
   ['week','Semaine'],['month','Mois'],['year','Année']
  ].map(([k,lbl])=>{
   const b=el('button',{type:'button',class:'seg-btn','aria-pressed':String(progGran===k),text:lbl});
-  b.onclick=()=>{progGran=k;selectedBucketKey='';drawProgress(r)};
+  b.onclick=()=>{progGran=k;progZoom=null;selectedBucketKey='';drawProgress(r)};
   return b;
  }));
+ const zoomControls=el('div',{style:'display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap'});
+ if(progZoom){
+  const resetZoomBtn=el('button',{type:'button',class:'reset-btn',text:`Zoom : ${buckets[0]?.label||''} → ${buckets[buckets.length-1]?.label||''} × Réinitialiser`});
+  resetZoomBtn.onclick=()=>{progZoom=null;drawProgress(r)};
+  zoomControls.append(resetZoomBtn);
+ }else{
+  zoomControls.append(el('small',{style:'color:#8aa896;font-size:.78rem',text:'Glisser sur le graphique pour zoomer (double-clic pour réinitialiser)'}));
+ }
 
  const metBar=el('div',{class:'seg-group',role:'group','aria-label':'Indicateur'},[
   ['km','Distance'],['asc','Dénivelé'],['dur','Temps'],['cnt','Sorties']
@@ -1015,6 +1048,99 @@ function drawProgress(r){
   }
  });
 
+ if(buckets.length>1){
+  const selRect=el('svg:rect',{
+   x:padL,y:padT,width:0,height:plotH,
+   fill:'rgba(57,255,136,0.18)',
+   stroke:'#39ff88',
+   'stroke-width':'1.2',
+   'stroke-dasharray':'4 2',
+   display:'none',
+   'pointer-events':'none'
+  });
+  const selLineL=el('svg:line',{x1:0,y1:padT,x2:0,y2:padT+plotH,stroke:'#6dff9e','stroke-width':'1.5',display:'none','pointer-events':'none'});
+  const selLineR=el('svg:line',{x1:0,y1:padT,x2:0,y2:padT+plotH,stroke:'#6dff9e','stroke-width':'1.5',display:'none','pointer-events':'none'});
+  const selLabel=el('svg:text',{x:0,y:padT+12,'text-anchor':'middle',fill:'#6dff9e','font-size':'11','font-weight':'700',display:'none','pointer-events':'none'});
+  svg.append(selRect,selLineL,selLineR,selLabel);
+
+  let dragStartX=null,dragCurX=null,dragging=false;
+  const svgX=ev=>{
+   const rect=svg.getBoundingClientRect();
+   if(!rect.width)return padL;
+   const raw=((ev.clientX-rect.left)/rect.width)*W;
+   return Math.min(W-padR,Math.max(padL,raw));
+  };
+  const nearestIdx=x=>{
+   let bestI=0,bestD=Infinity;
+   for(let i=0;i<buckets.length;i++){
+    const d=Math.abs(getX(i)-x);
+    if(d<bestD){bestD=d;bestI=i}
+   }
+   return bestI;
+  };
+  const updateSelOverlay=()=>{
+   if(!dragging||dragStartX==null||dragCurX==null){
+    selRect.setAttribute('display','none');
+    selLineL.setAttribute('display','none');
+    selLineR.setAttribute('display','none');
+    selLabel.setAttribute('display','none');
+    return;
+   }
+   const x1=Math.min(dragStartX,dragCurX),x2=Math.max(dragStartX,dragCurX);
+   const iA=nearestIdx(x1),iB=nearestIdx(x2);
+   const lo=Math.min(iA,iB),hi=Math.max(iA,iB);
+   selRect.setAttribute('x',x1.toFixed(1));
+   selRect.setAttribute('width',Math.max(1,x2-x1).toFixed(1));
+   selRect.removeAttribute('display');
+   selLineL.setAttribute('x1',x1.toFixed(1));
+   selLineL.setAttribute('x2',x1.toFixed(1));
+   selLineL.removeAttribute('display');
+   selLineR.setAttribute('x1',x2.toFixed(1));
+   selLineR.setAttribute('x2',x2.toFixed(1));
+   selLineR.removeAttribute('display');
+   const midX=Math.min(W-padR-60,Math.max(padL+60,(x1+x2)/2));
+   selLabel.setAttribute('x',midX.toFixed(1));
+   selLabel.textContent=lo<hi?`${buckets[lo].label} → ${buckets[hi].label}`:'Relâcher pour zoomer';
+   selLabel.removeAttribute('display');
+  };
+  svg.style.cursor='crosshair';
+  svg.addEventListener('pointerdown',ev=>{
+   if(ev.button!==0)return;
+   const x=svgX(ev);
+   if(x<padL||x>W-padR)return;
+   dragStartX=x;dragCurX=x;dragging=true;
+   try{svg.setPointerCapture(ev.pointerId)}catch{}
+   updateSelOverlay();
+  });
+  svg.addEventListener('pointermove',ev=>{
+   if(!dragging)return;
+   dragCurX=svgX(ev);
+   updateSelOverlay();
+  });
+  const finishDrag=ev=>{
+   if(!dragging)return;
+   dragging=false;
+   try{svg.releasePointerCapture(ev.pointerId)}catch{}
+   const x1=Math.min(dragStartX,dragCurX),x2=Math.max(dragStartX,dragCurX);
+   updateSelOverlay();
+   if(x2-x1>=12){
+    const iA=nearestIdx(x1),iB=nearestIdx(x2);
+    const lo=Math.min(iA,iB),hi=Math.max(iA,iB);
+    if(hi>lo){
+     progZoom={gran:progGran,startKey:buckets[lo].key,endKey:buckets[hi].key};
+     selectedBucketKey=buckets[hi].key;
+     drawProgress(r);
+    }
+   }
+   dragStartX=null;dragCurX=null;
+  };
+  svg.addEventListener('pointerup',finishDrag);
+  svg.addEventListener('pointercancel',finishDrag);
+  svg.addEventListener('dblclick',()=>{
+   if(progZoom){progZoom=null;drawProgress(r)}
+  });
+ }
+
  const legend=el('div',{class:'chart-legend'},sportsSorted.map(st=>el('span',{class:'leg-item'},[
   el('span',{class:'leg-dot',style:`background:${sportColor(st.group)}`}),
   el('span',{text:`${st.group} (${st.km.toFixed(0)} km)`})
@@ -1030,7 +1156,7 @@ function drawProgress(r){
  const detailBox=el('div',{class:'chart-detail',text:detailParts.join(' — ')||'Clique sur un point pour inspecter la période.'});
 
  const card=el('div',{class:'prog-card'},[
-  el('div',{class:'prog-toolbar'},[granBar,metBar]),
+  el('div',{class:'prog-toolbar'},[granBar,zoomControls,metBar]),
   kpis,
   el('div',{class:'chart-wrap'},[svg]),
   legend,
