@@ -675,17 +675,11 @@ function types(){
  const sortedGroups=[...groups.keys()].sort((a,b)=>a==='Autres'?1:b==='Autres'?-1:a.localeCompare(b,'fr'));
  for(const g of sortedGroups){
   const infoG=groups.get(g);
-  const btn=makeBubble(g,infoG.count,selGroup===g,()=>{
+  wrap.append(makeBubble(g,infoG.count,selGroup===g,()=>{
    if(selGroup===g){selGroup='';selSub=''}
    else{selGroup=g;selSub=''}
    types();render();
-  });
-  btn.addEventListener('mouseenter',()=>{
-   if(selGroup!==g){
-    selGroup=g;selSub='';types();render();
-   }
-  });
-  wrap.append(btn);
+  }));
  }
 
  const subWrap=$('sport-subs');
