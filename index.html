@@ -76,6 +76,7 @@
  .metric-sep{color:#7bffae;font-size:.85rem;padding-bottom:.55rem}
  .dlg-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end;align-items:center;margin-top:.75rem}
  .dlg-note{font-size:.8rem;color:#9ec4ad;margin:.5rem 0 0;line-height:1.4}
+ #dmap{height:240px;border-radius:10px;border:1px solid rgba(57,255,136,.32);margin:.75rem 0;overflow:hidden;background:#0a150f}
 
  .prog-card{background:linear-gradient(155deg,rgba(12,24,18,.96) 0%,rgba(11,34,21,.95) 100%);border:1px solid rgba(57,255,136,.28);border-radius:13px;padding:.9rem 1rem;margin-bottom:.85rem;box-shadow:0 4px 16px rgba(0,0,0,.35)}
  .prog-toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;margin-bottom:.75rem}
@@ -546,6 +547,26 @@ function resolveBestTrack(a){
 const RUN=/running|walking|hiking/;
 const pace=(s,km)=>{const sp=s/km,m=Math.floor(sp/60),r=Math.round(sp%60);return r===60?`${m+1}:00`:`${m}:${String(r).padStart(2,'0')}`};
 const ms=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+/* ---- Carte du tracé dans la fiche ---- */
+let dmap=null;
+function destroyDetailMap(){if(dmap){dmap.remove();dmap=null}}
+function drawDetailMap(trk){
+ const box=$('dmap');
+ if(!box||typeof L==='undefined')return;
+ destroyDetailMap();
+ dmap=L.map(box,{preferCanvas:true});
+ const base=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}).addTo(dmap);
+ const fallback=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap contributors, SRTM | © OpenTopoMap'});
+ let errCount=0;
+ base.on('tileerror',()=>{errCount++;if(dmap&&errCount>=4&&!dmap.hasLayer(fallback)){dmap.removeLayer(base);fallback.addTo(dmap)}});
+ const pts=trk.map(p=>[p[0],p[1]]);
+ const line=L.polyline(pts,{color:'#39ff88',weight:4,opacity:.95,lineJoin:'round'}).addTo(dmap);
+ L.circleMarker(pts[0],{radius:6,color:'#fff',weight:2,fillColor:'#15d462',fillOpacity:1}).bindTooltip('Départ').addTo(dmap);
+ L.circleMarker(pts[pts.length-1],{radius:6,color:'#fff',weight:2,fillColor:'#ff5a5a',fillOpacity:1}).bindTooltip('Arrivée').addTo(dmap);
+ dmap.invalidateSize();
+ dmap.fitBounds(line.getBounds().pad(.1));
+}
+$('dlg').addEventListener('close',destroyDetailMap);
 async function openDetail(ts){
  const a=acts.find(x=>x.ts===ts);if(!a)return;
  if(!a.wx&&!a.wxd){
@@ -585,6 +606,11 @@ async function openDetail(ts){
  for(const [k,v] of rows)dl.append(el('dt',{text:k}),el('dd',{text:v}));
  body.append(dl);
 
+ const bestTrk=resolveBestTrack(a);
+ const hasFullTrack=Array.isArray(bestTrk)&&bestTrk.length>1;
+ destroyDetailMap();
+ if(hasFullTrack)body.append(el('div',{id:'dmap'}));
+
  const hasLaps=Array.isArray(a.laps)&&a.laps.length>0;
  if(hasLaps){
   const tbl=el('table',{},[
@@ -606,8 +632,6 @@ async function openDetail(ts){
  if(poor)body.append(el('p',{text:'Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.'}));
  const expBtn=$('exp-garmin');
  const noteEl=$('dnote');
- const bestTrk=resolveBestTrack(a);
- const hasFullTrack=Array.isArray(bestTrk)&&bestTrk.length>1;
  const defaultNote=hasFullTrack
   ?'Fichier GPX prêt avec la trace complète ('+bestTrk.length+' points <trkpt>) : importe-le dans Garmin Connect (Parcours / Entraînement) ou copie-le dans GARMIN/NewFiles.'
   :'Aucun tracé détaillé enregistré pour cette sortie : seul le point de départ sera exporté. Réimporte le fichier .fit ou .gpx de la sortie pour inclure tout le tracé.';
@@ -644,6 +668,7 @@ async function openDetail(ts){
   }
  };
  $('dlg').showModal();
+ if(hasFullTrack)drawDetailMap(bestTrk);
 }
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(Number(li.dataset.ts))}}});
