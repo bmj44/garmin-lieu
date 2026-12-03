@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'garmin-lieu-v26';
+const CACHE_NAME = 'garmin-lieu-v27';
 const ASSETS = [
   './',
   './core.js',

@@ -76,6 +76,12 @@
  .metric-sep{color:#7bffae;font-size:.85rem;padding-bottom:.55rem}
  .dlg-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end;align-items:center;margin-top:.75rem}
  .dlg-note{font-size:.8rem;color:#9ec4ad;margin:.5rem 0 0;line-height:1.4}
+ .laps-det{margin:.75rem 0;border:1px solid rgba(57,255,136,.28);border-radius:10px;background:rgba(8,18,13,.5);overflow:hidden}
+ .laps-det>summary{cursor:pointer;padding:.6rem .8rem;font-weight:600;color:#6dff9e;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.5rem;user-select:none}
+ .laps-det>summary::-webkit-details-marker{display:none}
+ .laps-det>summary::after{content:'▾';transition:transform .2s;color:#9ec4ad}
+ .laps-det[open]>summary::after{transform:rotate(180deg)}
+ .laps-det>table{margin:0;width:100%}
  #dmap{height:240px;border-radius:10px;border:1px solid rgba(57,255,136,.32);margin:.75rem 0;overflow:hidden;background:#0a150f}
 
  .prog-card{background:linear-gradient(155deg,rgba(12,24,18,.96) 0%,rgba(11,34,21,.95) 100%);border:1px solid rgba(57,255,136,.28);border-radius:13px;padding:.9rem 1rem;margin-bottom:.85rem;box-shadow:0 4px 16px rgba(0,0,0,.35)}
@@ -626,7 +632,11 @@ async function openDetail(ts){
     el('td',{text:l[2]!=null?l[2]:''})
    ])))
   ]);
-  body.append(tbl);
+  const det=el('details',{class:'laps-det'},[
+   el('summary',{text:`Détail des tours (${a.laps.length})`}),
+   tbl
+  ]);
+  body.append(det);
  }
  const poor=a.asc==null&&a.hr==null&&a.cal==null&&!hasLaps;
  if(poor)body.append(el('p',{text:'Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.'}));
@@ -668,7 +678,10 @@ async function openDetail(ts){
   }
  };
  $('dlg').showModal();
- if(hasFullTrack)drawDetailMap(bestTrk);
+ if(hasFullTrack){
+  drawDetailMap(bestTrk);
+  setTimeout(()=>{if(dmap){dmap.invalidateSize();dmap.fitBounds(L.polyline(bestTrk.map(p=>[p[0],p[1]])).getBounds().pad(.1))}},250);
+ }
 }
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const li=e.target.closest('li[data-ts]');if(li){e.preventDefault();openDetail(Number(li.dataset.ts))}}});
