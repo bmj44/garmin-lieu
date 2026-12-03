@@ -24,8 +24,10 @@
  button:hover{border-color:#39ff88;background:#112218}
  button.main{background:linear-gradient(135deg,#138a43 0%,#39ff88 135%);color:#06110a;border-color:#39ff88;font-weight:600}
  button.main:hover{background:linear-gradient(135deg,#18a652 0%,#5eff9f 135%);box-shadow:0 0 14px rgba(57,255,136,.28)}
- header button{background:rgba(57,255,136,.08);color:#b9ffd2;border-color:rgba(57,255,136,.45)}
- header button:hover{background:rgba(57,255,136,.18);color:#fff}
+ header button,header .hd-link-btn{background:rgba(57,255,136,.08);color:#b9ffd2;border-color:rgba(57,255,136,.45)}
+ header button:hover,header .hd-link-btn:hover{background:rgba(57,255,136,.18);color:#fff}
+ .hd-link-btn{display:inline-flex;align-items:center;gap:.38rem;padding:.55rem .72rem;font:inherit;font-size:.88rem;border:1px solid rgba(74,245,140,.45);border-radius:9px;text-decoration:none;white-space:nowrap;transition:background .15s,border-color .15s,color .15s,box-shadow .15s}
+ .garmin-badge{display:inline-flex;align-items:center;justify-content:center;width:1.15rem;height:1.15rem;border-radius:4px;background:#007cc3;color:#fff;flex-shrink:0}
  :focus-visible{outline:3px solid #39ff88;outline-offset:2px}
  .row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem}
  .row>*{flex:1 1 9rem}.row .wide{flex:2 1 14rem}
@@ -132,6 +134,14 @@
     <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl" class="hide">Décroissant</span>
    </button>
   </div>
+  <a class="hd-link-btn" href="https://connect.garmin.com/app/activities" target="_blank" rel="noopener noreferrer" title="Ouvrir Garmin Connect Activités">
+   <span class="garmin-badge" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+     <polygon points="12 4 20 19 4 19"></polygon>
+    </svg>
+   </span>
+   <span>Export Garmin</span>
+  </a>
   <button id="imp">Importer</button>
  </div>
 </header>
@@ -614,7 +624,7 @@ async function openDetail(ts){
     noteEl.textContent='Impossible de générer le GPX : coordonnées GPS manquantes sur cette sortie.';
     return;
    }
-   const ptCount=(gpx.match(/<trkpt/g)||[]).length;
+   const ptCount=(gpx.match(/<trkpt /g)||[]).length;
    const safeSlug=(a.n||label(a.t)||'trace-garmin').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'trace-garmin';
    const fileName=`${safeSlug}.gpx`;
    const blob=new Blob([gpx],{type:'application/gpx+xml;charset=utf-8'});
@@ -927,7 +937,6 @@ function drawProgress(r){
  const getX=idx=>buckets.length>1?padL+colStep*idx:padL+plotW/2;
  const getY=val=>padT+plotH*(1-Math.min(1,Math.max(0,val/maxVal)));
 
- // Courbe principale (total de la période) + zone dégradée légère
  if(buckets.length>1){
   const areaPts=buckets.map((b,idx)=>`${getX(idx).toFixed(1)},${getY(b.total).toFixed(1)}`);
   const areaD=`M ${getX(0).toFixed(1)},${(padT+plotH).toFixed(1)} L ${areaPts.join(' L ')} L ${getX(buckets.length-1).toFixed(1)},${(padT+plotH).toFixed(1)} Z`;
@@ -947,7 +956,6 @@ function drawProgress(r){
   }));
  }
 
- // Courbes et points par famille d'activité
  for(const st of sportsSorted){
   const col=sportColor(st.group);
   const pts=buckets.map((b,idx)=>({
@@ -987,7 +995,6 @@ function drawProgress(r){
   }
  }
 
- // Points principaux (total) + zones cliquables + étiquettes d'axe
  buckets.forEach((b,idx)=>{
   const cx=getX(idx);
   const cy=getY(b.total);
