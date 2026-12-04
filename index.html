@@ -235,6 +235,9 @@
   .filter-popover{position:absolute;top:.35rem;left:0;right:0;bottom:auto}
   #map{height:75dvh}
  }
+ .pop-go{display:block;width:100%;margin-top:.55rem;padding:.5rem .75rem;min-height:40px;font:600 .9rem system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#c93a00 0%,#fc4c02 150%);border:1px solid #fc4c02;border-radius:9px;cursor:pointer}
+ .pop-go:hover{background:#e04400;border-color:#e04400}
+ .leaflet-popup-content{line-height:1.4}
 </style></head><body>
 <header>
  <h1>Un jour j'ai commencé à courir...</h1>
@@ -1403,6 +1406,10 @@ function drawMap(r){
    wxTxt?el('br'):null,
    wxTxt||null
   ]);
+  const goBtn=el('button',{type:'button',class:'pop-go',text:'Voir la sortie →'});
+  L.DomEvent.disableClickPropagation(goBtn);
+  L.DomEvent.on(goBtn,'click',()=>{map.closePopup();openDetail(a.ts)});
+  pop.append(goBtn);
   L.circleMarker([a.lat,a.lng],{radius:6,color:'#fc4c02',fillColor:'#ff7a3d',fillOpacity:.85,weight:2})
    .bindPopup(pop).addTo(layer);
  });
