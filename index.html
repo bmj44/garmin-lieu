@@ -1,5 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark"><meta name="mobile-web-app-capable" content="yes"><meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#121214">
 <meta name="referrer" content="origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://server.arcgisonline.com https://*.tile.opentopomap.org https://maps.wikimedia.org https://*.basemaps.cartocdn.com https://tile.openstreetmap.org; connect-src 'self' https://geo.api.gouv.fr https://nominatim.openstreetmap.org https://archive-api.open-meteo.com https://api.open-meteo.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
@@ -125,6 +126,115 @@
  .home-sport-strip .sub-bubbles{margin-top:.45rem;padding:.38rem .58rem;border-radius:11px;background:rgba(28,17,12,.88)}
  .filter-popover-wrap{position:relative}
  .filter-popover{position:absolute;top:.35rem;left:0;right:0;z-index:1200;background:linear-gradient(155deg,#151516 0%,#261710 100%);border:1px solid rgba(252,76,2,.42);border-radius:14px;padding:.75rem;box-shadow:0 16px 40px rgba(0,0,0,.78)}
+
+ /* ===== Optimisation smartphone (OnePlus 15 et écrans tactiles) ===== */
+ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;color-scheme:dark;-webkit-tap-highlight-color:transparent;scroll-padding-bottom:6rem}
+ body{overscroll-behavior-y:contain;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+ button,.hd-link-btn,summary,li[data-ts]{touch-action:manipulation}
+ li{content-visibility:auto;contain-intrinsic-size:auto 4.5rem}
+ li>*{min-width:0}
+ li>.r{flex:0 0 auto}
+ li>div:first-child{overflow-wrap:anywhere}
+ .chart-svg{touch-action:pan-y}
+ .laps-det{overflow-x:auto}
+ dialog[open]{animation:sheet-in .22s ease-out}
+ @keyframes sheet-in{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+ @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+ @media (pointer:coarse){
+  button,.hd-link-btn,select,input{min-height:44px}
+  input,select{font-size:16px}
+  .chips button,.reset-btn,.filter-menu-hd button.reset-btn{min-height:40px}
+  .seg-btn{min-height:38px;padding:.4rem .8rem}
+  .leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}
+ }
+
+ @media (max-width:640px){
+  header{padding:calc(.55rem + env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) .6rem max(.75rem,env(safe-area-inset-left));gap:.45rem}
+  h1{font-size:1.02rem;line-height:1.25;flex:1 1 100%}
+  .hd-actions{width:100%;flex-wrap:nowrap;gap:.4rem}
+  .hd-sort{flex:1 1 auto;min-width:0}
+  .hd-sort-lbl{display:none}
+  .hd-sort select{flex:1 1 auto;min-width:0;font-size:16px}
+  .hd-link-btn{padding:.4rem;justify-content:center;min-width:44px}
+  .hd-link-btn .hd-link-txt{display:none}
+  .garmin-badge{width:1.4rem;height:1.4rem}
+  header #imp{flex:0 0 auto;padding:.5rem .85rem}
+
+  main{padding:.75rem max(.75rem,env(safe-area-inset-right)) calc(5.6rem + env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left))}
+
+  /* Barre d'onglets fixée en bas : accessible au pouce */
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:1100;margin:0;gap:.35rem;
+   padding:.45rem max(.6rem,env(safe-area-inset-right)) calc(.45rem + env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));
+   background:rgba(18,18,20,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+   border-top:1px solid rgba(252,76,2,.38);box-shadow:0 -6px 18px rgba(0,0,0,.5)}
+  .tabs button{min-height:48px;padding:.3rem .25rem;font-size:.86rem;border-radius:12px;white-space:nowrap;min-width:0}
+
+  /* Filtres avancés : panneau flottant au-dessus de la barre d'onglets */
+  .filter-popover{position:fixed;top:auto;left:.5rem;right:.5rem;bottom:calc(4.7rem + env(safe-area-inset-bottom));
+   max-height:62dvh;overflow:auto;overscroll-behavior:contain;z-index:1200}
+  .metric-group{flex:1 1 100%}
+
+  .filter-menu{padding:.6rem}
+  .chips button{flex:1 1 auto}
+  .row>*{flex:1 1 7rem}
+
+  /* Pastilles de sport : défilement horizontal sur une ligne */
+  .home-sport-strip{padding:.5rem .6rem;overflow:hidden}
+  .home-sport-strip .sport-bubbles,.home-sport-strip .sub-bubbles{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .home-sport-strip .sport-bubbles{margin:0 -.6rem;padding:.1rem .6rem}
+  .home-sport-strip .sub-bubbles{margin:.45rem -.6rem 0;padding:.38rem .6rem;border-radius:0;border-left:0;border-right:0}
+  .home-sport-strip ::-webkit-scrollbar{display:none}
+  .home-sport-strip .bubble,.home-sport-strip .sub-bubble{flex:0 0 auto;min-height:40px;white-space:nowrap}
+  .home-sport-strip .sub-lbl{flex:0 0 auto;white-space:nowrap}
+
+  li{padding:.7rem .75rem;gap:.6rem}
+  li b{display:block;overflow-wrap:anywhere}
+  .r{font-size:.95rem}
+  #info{font-size:.88rem;margin:.35rem 0}
+
+  #map{height:max(58dvh,18rem)}
+  .leaflet-popup-content{max-width:68vw;margin:.6rem .8rem}
+
+  .prog-card{padding:.7rem .7rem}
+  .prog-toolbar{gap:.4rem}
+  .seg-group{max-width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .seg-btn{white-space:nowrap;flex:0 0 auto}
+  .kpi{padding:.5rem .6rem}
+  .kpi b{font-size:1.05rem}
+  .chart-wrap{overflow-x:hidden}
+  .chart-svg{min-width:0;height:auto;aspect-ratio:var(--chart-ratio,2.1/1)}
+  .chart-legend{gap:.35rem .7rem;font-size:.8rem}
+  .chart-detail{font-size:.86rem;line-height:1.4}
+
+  /* Fiche d'une sortie : panneau plein largeur ancré en bas */
+  dialog{width:100%;max-width:100%;margin:auto 0 0 0;border-radius:18px 18px 0 0;border-bottom:0;
+   max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+   padding:1rem max(1rem,env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
+  dialog h2{font-size:1.08rem;overflow-wrap:anywhere}
+  dl{gap:.4rem .8rem;font-size:.95rem}
+  #dmap{height:clamp(14rem,36dvh,22rem)}
+  table{font-size:.82rem}
+  th,td{padding:.42rem .3rem}
+  .dlg-actions{flex-direction:column-reverse;align-items:stretch;gap:.5rem}
+  .dlg-actions>button,.dlg-actions>form,.dlg-actions>form>button{width:100%}
+  .dlg-actions button{min-height:48px}
+  .help{padding:.85rem}
+  footer{margin-top:1rem}
+  footer button{width:100%;min-height:46px}
+ }
+
+ @media (max-width:360px){
+  .tabs button{font-size:.78rem}
+  .kpi-grid{grid-template-columns:1fr 1fr}
+ }
+
+ @media (max-height:480px) and (orientation:landscape){
+  .tabs{position:static;margin:.6rem 0;background:none;box-shadow:none;border:0;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+  main{padding-bottom:1rem}
+  .filter-popover{position:absolute;top:.35rem;left:0;right:0;bottom:auto}
+  #map{height:75dvh}
+ }
 </style></head><body>
 <header>
  <h1>Un jour j'ai commencé à courir...</h1>
@@ -141,13 +251,13 @@
     <span id="sort-dir-icon">↓</span><span id="sort-dir-lbl" class="hide">Décroissant</span>
    </button>
   </div>
-  <a class="hd-link-btn" href="https://connect.garmin.com/app/activities" target="_blank" rel="noopener noreferrer" title="Ouvrir Garmin Connect Activités">
+  <a class="hd-link-btn" href="https://connect.garmin.com/app/activities" target="_blank" rel="noopener noreferrer" title="Ouvrir Garmin Connect Activités" aria-label="Export Garmin : ouvrir Garmin Connect Activités">
    <span class="garmin-badge" aria-hidden="true">
     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
      <polygon points="12 4 20 19 4 19"></polygon>
     </svg>
    </span>
-   <span>Export Garmin</span>
+   <span class="hd-link-txt">Export Garmin</span>
   </a>
   <button id="imp">Importer</button>
  </div>
@@ -165,7 +275,7 @@
     <span>Recherche &amp; Période</span>
     <button type="button" id="reset-all-filters" class="reset-btn">Tout réinitialiser</button>
    </div>
-   <div class="row"><input id="q" class="wide" type="search" maxlength="100" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
+   <div class="row"><input id="q" class="wide" type="search" maxlength="100" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ville, code postal, n° ou nom de département, pays" aria-label="Lieu"></div>
    <div class="row chips" style="margin-bottom:0"><button type="button" data-p="year" aria-pressed="false">Cette année</button><button type="button" data-p="12m" aria-pressed="false">12 derniers mois</button><button type="button" data-p="all" aria-pressed="true">Tout</button></div>
   </div>
   <div id="home-sport-strip" class="home-sport-strip" aria-label="Filtres rapides par sport">
@@ -187,14 +297,14 @@
      </div>
      <div class="row" style="margin-bottom:0">
       <div class="metric-group">
-       <label>Distance min (km)<input id="min-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
+       <label>Distance min (km)<input id="min-km" type="number" inputmode="decimal" min="0" max="100000" step="0.1" placeholder="Ex. 10"></label>
        <span class="metric-sep">à</span>
-       <label>Distance max (km)<input id="max-km" type="number" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
+       <label>Distance max (km)<input id="max-km" type="number" inputmode="decimal" min="0" max="100000" step="0.1" placeholder="Ex. 42"></label>
       </div>
       <div class="metric-group">
-       <label>Dénivelé min (m)<input id="min-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
+       <label>Dénivelé min (m)<input id="min-asc" type="number" inputmode="numeric" min="0" max="100000" step="10" placeholder="Ex. 500"></label>
        <span class="metric-sep">à</span>
-       <label>Dénivelé max (m)<input id="max-asc" type="number" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
+       <label>Dénivelé max (m)<input id="max-asc" type="number" inputmode="numeric" min="0" max="100000" step="10" placeholder="Ex. 2000"></label>
       </div>
      </div>
     </div>
@@ -938,7 +1048,7 @@ function drawProgress(r){
   resetZoomBtn.onclick=()=>{progZoom=null;drawProgress(r)};
   zoomControls.append(resetZoomBtn);
  }else{
-  zoomControls.append(el('small',{style:'color:#a8a8af;font-size:.78rem',text:'Glisser sur le graphique pour zoomer (double-clic pour réinitialiser)'}));
+  zoomControls.append(el('small',{style:'color:#a8a8af;font-size:.78rem',text:window.matchMedia('(max-width:640px)').matches?'Glisse horizontalement sur le graphique pour zoomer (double-tap pour réinitialiser)':'Glisser sur le graphique pour zoomer (double-clic pour réinitialiser)'}));
  }
 
  const metBar=el('div',{class:'seg-group',role:'group','aria-label':'Indicateur'},[
@@ -957,18 +1067,20 @@ function drawProgress(r){
  ]);
 
  const sportsSorted=[...sportTotals.values()].sort((a,b)=>b.km-a.km);
- const W=780,H=225,padL=48,padR=16,padT=16,padB=34;
+ const phone=window.matchMedia('(max-width:640px)').matches;
+ const W=phone?520:780,H=phone?250:225,padL=phone?44:48,padR=16,padT=16,padB=phone?38:34;
+ const FS=phone?15:11,FSV=phone?13:10;
  const plotW=W-padL-padR,plotH=H-padT-padB;
  const maxVal=Math.max(1,...buckets.map(b=>b.total));
 
- const svg=el('svg:svg',{viewBox:`0 0 ${W} ${H}`,class:'chart-svg',role:'img','aria-label':'Graphique de progression par activité'});
+ const svg=el('svg:svg',{viewBox:`0 0 ${W} ${H}`,style:`--chart-ratio:${W}/${H}`,class:'chart-svg',role:'img','aria-label':'Graphique de progression par activité'});
  for(let i=0;i<=4;i++){
   const ratio=i/4;
   const y=padT+plotH*(1-ratio);
   const val=maxVal*ratio;
   svg.append(el('svg:line',{x1:padL,y1:y,x2:W-padR,y2:y,stroke:'rgba(196,196,204,0.18)','stroke-width':'1'}));
   const tickLbl=progMetric==='cnt'||progMetric==='asc'?String(Math.round(val)):val.toFixed(val>=10?0:1);
-  svg.append(el('svg:text',{x:padL-6,y:y+4,'text-anchor':'end',fill:'#c4c4cc','font-size':'11',text:tickLbl}));
+  svg.append(el('svg:text',{x:padL-6,y:y+4,'text-anchor':'end',fill:'#c4c4cc','font-size':String(FS),text:tickLbl}));
  }
 
  const colStep=buckets.length>1?plotW/(buckets.length-1):plotW;
@@ -1065,7 +1177,7 @@ function drawProgress(r){
   if(b.total>0){
    const lblY=Math.max(padT+10,cy-9);
    const shortVal=progMetric==='asc'?`${Math.round(b.total)}m`:progMetric==='dur'?`${b.total.toFixed(1)}h`:progMetric==='cnt'?`${Math.round(b.total)}`:`${b.total.toFixed(b.total>=10?0:1)}k`;
-   const showVal=buckets.length<=14||idx%2===0||idx===buckets.length-1||isSel;
+   const showVal=phone?(idx%Math.max(1,Math.ceil(34/colStep))===0||idx===buckets.length-1||isSel):(buckets.length<=14||idx%2===0||idx===buckets.length-1||isSel);
    if(showVal){
     svg.append(el('svg:text',{
      x:cx.toFixed(1),
@@ -1073,14 +1185,14 @@ function drawProgress(r){
      'text-anchor':'middle',
      fill:isSel?'#ff7a3d':'#f5f5ff',
      'font-weight':isSel?'700':'600',
-     'font-size':'10',
+     'font-size':String(FSV),
      style:'cursor:pointer',
      text:shortVal
     },[el('svg:title',{text:`${b.label} : ${fmtMetric(b.total,progMetric)}`})]));
    }
   }
 
-  const hitW=buckets.length>1?Math.max(16,colStep):48;
+  const hitW=buckets.length>1?Math.max(phone?22:16,colStep):48;
   const hit=el('svg:rect',{
    x:(cx-hitW/2).toFixed(1),
    y:padT,
@@ -1092,7 +1204,7 @@ function drawProgress(r){
   hit.onclick=()=>{selectedBucketKey=b.key;drawProgress(r)};
   svg.append(hit);
 
-  const showLbl=buckets.length<=12||idx%2===0||idx===buckets.length-1||isSel;
+  const showLbl=phone?(idx%Math.max(1,Math.ceil(52/colStep))===0||idx===buckets.length-1||isSel):(buckets.length<=12||idx%2===0||idx===buckets.length-1||isSel);
   if(showLbl){
    svg.append(el('svg:text',{
     x:cx.toFixed(1),
@@ -1100,7 +1212,7 @@ function drawProgress(r){
     'text-anchor':'middle',
     fill:isSel?'#ff7a3d':'#ccccd4',
     'font-weight':isSel?'700':'400',
-    'font-size':'11',
+    'font-size':String(FS),
     text:b.label
    }));
   }
@@ -1118,7 +1230,7 @@ function drawProgress(r){
   });
   const selLineL=el('svg:line',{x1:0,y1:padT,x2:0,y2:padT+plotH,stroke:'#ff7a3d','stroke-width':'1.5',display:'none','pointer-events':'none'});
   const selLineR=el('svg:line',{x1:0,y1:padT,x2:0,y2:padT+plotH,stroke:'#ff7a3d','stroke-width':'1.5',display:'none','pointer-events':'none'});
-  const selLabel=el('svg:text',{x:0,y:padT+12,'text-anchor':'middle',fill:'#ff7a3d','font-size':'11','font-weight':'700',display:'none','pointer-events':'none'});
+  const selLabel=el('svg:text',{x:0,y:padT+12,'text-anchor':'middle',fill:'#ff7a3d','font-size':String(FS),'font-weight':'700',display:'none','pointer-events':'none'});
   svg.append(selRect,selLineL,selLineR,selLabel);
 
   let dragStartX=null,dragCurX=null,dragging=false;
@@ -1161,7 +1273,7 @@ function drawProgress(r){
    selLabel.textContent=lo<hi?`${buckets[lo].label} → ${buckets[hi].label}`:'Relâcher pour zoomer';
    selLabel.removeAttribute('display');
   };
-  svg.style.cursor='crosshair';
+  svg.style.cursor='crosshair';svg.style.touchAction='pan-y';
   svg.addEventListener('pointerdown',ev=>{
    if(ev.button!==0)return;
    const x=svgX(ev);
@@ -1396,6 +1508,15 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&filtersOpen)setFiltersMenu(false);
 });
+{
+ const mq=window.matchMedia('(max-width:640px)');
+ const onMq=()=>{if(!$('app').classList.contains('hide'))render()};
+ if(mq.addEventListener)mq.addEventListener('change',onMq);else if(mq.addListener)mq.addListener(onMq);
+ let rzT;
+ const onResize=()=>{clearTimeout(rzT);rzT=setTimeout(()=>{try{if(map)map.invalidateSize();if(dmap)dmap.invalidateSize()}catch{}},200)};
+ window.addEventListener('resize',onResize);
+ window.addEventListener('orientationchange',onResize);
+}
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
 $('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();boot();info('')}};
