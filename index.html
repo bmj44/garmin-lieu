@@ -270,7 +270,8 @@
  <section id="empty" class="help hide"><b>Aucune sortie pour l’instant.</b>
   <ol><li>Demande l’export de tes données sur ton compte Garmin (Gestion des données, Exporter vos données).</li>
   <li>Décompresse le ZIP et repère le fichier <code>…summarizedActivities.json</code> (dossier DI_CONNECT).</li>
-  <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li></ol>
+  <li>Touche « Importer » et choisis ce fichier. Tu peux aussi importer des fichiers .fit ou .gpx isolés.</li>
+  <li>Pour les tracés de toutes tes sorties : importe aussi, sans les dézipper, les fichiers <code>UploadedFiles_….zip</code> du dossier <code>DI-Connect-Fitness-Uploaded-Files</code> (un par un si ton téléphone peine).</li></ol>
   <p><button class="main" id="imp2">Importer des fichiers</button></p></section>
  <section id="app" class="hide">
   <div class="filter-menu">
@@ -420,7 +421,9 @@ function sanitizeActivity(a){
   out.laps=a.laps.slice(0,500).filter(l=>Array.isArray(l)).map(l=>[cleanNum(l[0],0,1e5)??null,cleanNum(l[1],0,1e8)??null,cleanNum(l[2],0,300)??null]);
  }
  if(Array.isArray(a.trk)&&a.trk.length>1){
-  const cleanTrk=a.trk.slice(0,4000).filter(p=>Array.isArray(p)&&validLatLng(p[0],p[1])).map(p=>[
+  const MAXP=5000,src=a.trk,n0=src.length;
+  const sampled=n0<=MAXP?src:Array.from({length:MAXP},(_,i)=>src[Math.round(i*(n0-1)/(MAXP-1))]);
+  const cleanTrk=sampled.filter(p=>Array.isArray(p)&&validLatLng(p[0],p[1])).map(p=>[
    Math.round(p[0]*1e6)/1e6,
    Math.round(p[1]*1e6)/1e6,
    cleanNum(p[2],-1000,12000)??null,
@@ -428,6 +431,8 @@ function sanitizeActivity(a){
   ]);
   if(cleanTrk.length>1)out.trk=cleanTrk;
  }
+ const tn=cleanNum(a.tn,0,1e6);
+ if(tn)out.tn=Math.round(tn);
  const wx=sanitizeWeather(a.wx);
  if(wx)out.wx=wx;
  if(a.wxd===1)out.wxd=1;
@@ -464,6 +469,56 @@ const fd=ts=>new Date(ts*1000).toLocaleDateString('fr-FR');
 const info=t=>$('info').textContent=t, sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let acts=LS.getActs(),geo=LS.getGeo(),view='list',map,layer,selGroup='',selSub='',periodMode='all',sortBy='date',sortDesc=true,progGran='month',progMetric='km',selectedBucketKey='',progZoom=null;
 const save=()=>{LS.set('g_acts',acts);LS.set('g_geo',geo)};
+
+/* ---- Tracés GPS : IndexedDB (gros volume), listes légères restent dans localStorage ---- */
+let trkDbP=null;
+function trkDb(){
+ if(trkDbP)return trkDbP;
+ trkDbP=new Promise((res,rej)=>{
+  try{
+   const rq=indexedDB.open('garmin-lieu',1);
+   rq.onupgradeneeded=()=>{if(!rq.result.objectStoreNames.contains('trk'))rq.result.createObjectStore('trk')};
+   rq.onsuccess=()=>res(rq.result);
+   rq.onerror=()=>rej(rq.error);
+   rq.onblocked=()=>rej(new Error('blocked'));
+  }catch(e){rej(e)}
+ });
+ trkDbP.catch(()=>{trkDbP=null});
+ return trkDbP;
+}
+const packTrk=t=>{const f=new Float64Array(t.length*4);t.forEach((p,i)=>{f[i*4]=p[0];f[i*4+1]=p[1];f[i*4+2]=p[2]==null?NaN:p[2];f[i*4+3]=p[3]==null?NaN:p[3]});return f.buffer};
+const unpackTrk=buf=>{const f=new Float64Array(buf),n=Math.floor(f.length/4),out=new Array(n);for(let i=0;i<n;i++){const e=f[i*4+2],t=f[i*4+3];out[i]=[f[i*4],f[i*4+1],Number.isNaN(e)?null:e,Number.isNaN(t)?null:t]}return out};
+async function putTrack(ts,trk){
+ try{
+  const db=await trkDb();
+  await new Promise((res,rej)=>{const tx=db.transaction('trk','readwrite');tx.objectStore('trk').put(packTrk(trk),ts);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)});
+  return true;
+ }catch{return false}
+}
+async function getTrack(ts){
+ try{
+  const db=await trkDb();
+  const buf=await new Promise((res,rej)=>{const rq=db.transaction('trk').objectStore('trk').get(ts);rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error)});
+  return buf?unpackTrk(buf):null;
+ }catch{return null}
+}
+async function clearTracks(){
+ try{
+  const db=await trkDb();
+  await new Promise((res,rej)=>{const tx=db.transaction('trk','readwrite');tx.objectStore('trk').clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+ }catch{}
+}
+/* Anciennes données : tracés encore stockés dans localStorage -> déplacés vers IndexedDB */
+async function migrateTracks(){
+ let moved=0;
+ for(const a of acts){
+  if(Array.isArray(a.trk)&&a.trk.length>1){
+   if(await putTrack(a.ts,a.trk)){a.tn=a.trk.length;delete a.trk;moved++}
+   else break;
+  }
+ }
+ if(moved)save();
+}
 
 /* ---- Lieu : précision réduite (~1,1 km) pour préserver la vie privée ---- */
 let nomLock=Promise.resolve();
@@ -598,68 +653,86 @@ async function placeAll(){
 
 /* ---- Import ---- */
 const MAX_FILE_BYTES=150*1024*1024;
-const MAX_ZIP_ENTRIES=2000;
+const MAX_ZIP_ENTRIES=20000;
 const key=ts=>Math.floor(ts/10);
-const EXTRA=['asc','desc','hr','hrmax','cal','el','laps','trk'];
+const EXTRA=['asc','desc','hr','hrmax','cal','el','laps'];
 const fill=(ex,r)=>{
  let ch=false;
  EXTRA.forEach(k=>{
   if(r[k]!=null){
-   if(k==='trk'&&Array.isArray(r.trk)&&r.trk.length>(Array.isArray(ex.trk)?ex.trk.length:0)){ex.trk=r.trk;ch=true}
-   else if(ex[k]==null){ex[k]=r[k];ch=true}
+   if(ex[k]==null){ex[k]=r[k];ch=true}
   }
  });
  return ch;
 };
-async function handle(name,buf,out,depth){
+async function handle(name,buf,sink,depth){
  if(!buf||buf.byteLength>MAX_FILE_BYTES)return;
  name=String(name||'').toLowerCase();
- if(name.endsWith('.fit')){const r=parseFit(buf);if(r)out.push({...r,src:'f'})}
- else if(name.endsWith('.gpx')){const r=parseGpx(new TextDecoder().decode(buf));if(r)out.push({...r,src:'f'})}
- else if(name.endsWith('.json')){parseGarminJson(new TextDecoder().decode(buf)).forEach(r=>out.push({...r,src:'j'}))}
+ if(name.endsWith('.fit')){const r=parseFit(buf);if(r)await sink({...r,src:'f'})}
+ else if(name.endsWith('.gpx')){const r=parseGpx(new TextDecoder().decode(buf));if(r)await sink({...r,src:'f'})}
+ else if(name.endsWith('.json')){for(const r of parseGarminJson(new TextDecoder().decode(buf)))await sink({...r,src:'j'})}
  else if(name.endsWith('.zip')&&depth<2){
   const z=await JSZip.loadAsync(buf);
   const entries=Object.values(z.files).slice(0,MAX_ZIP_ENTRIES);
   for(const e of entries){
    if(e.dir||e.name.includes('..')||!/summarizedactivities.*\.json$|\.fit$|\.gpx$|\.zip$/i.test(e.name))continue;
-   try{await handle(e.name,await e.async('arraybuffer'),out,depth+1)}catch{}
+   try{await handle(e.name,await e.async('arraybuffer'),sink,depth+1)}catch{}
   }
  }
 }
 async function importFiles(files){
- const found=[];$('imp').disabled=true;
+ $('imp').disabled=true;
+ const idx=new Map(acts.map(a=>[key(a.ts),a]));
+ let added=0,skipped=0,upd=0,seen=0,tracks=0;
+ const near=(r)=>{
+  const k=key(r.ts);
+  for(let d=0;d<=9;d=d>0?-d:-d+1){
+   const c=idx.get(k+d);
+   if(c&&Math.abs(c.ts-r.ts)<=90&&Math.abs(c.lat-r.lat)<0.02&&Math.abs(c.lng-r.lng)<0.02)return c;
+  }
+  return null;
+ };
+ const sink=async raw=>{
+  const r=sanitizeActivity({...raw,n:raw.name,t:raw.sport});
+  if(!r){skipped++;return}
+  const trk=r.trk;delete r.trk;
+  const ex=near(r);
+  if(ex){
+   let ch=false;
+   if(r.src==='j'&&ex.src!=='j'){ex.n=r.n;ex.t=r.t;ex.km=r.km;ex.s=r.s;ex.src='j'}
+   if(fill(ex,r))ch=true;
+   if(trk&&trk.length>(ex.tn||0)&&await putTrack(ex.ts,trk)){ex.tn=trk.length;ch=true;tracks++}
+   if(ch)upd++;else skipped++;
+  }else{
+   if(trk&&await putTrack(r.ts,trk)){r.tn=trk.length;tracks++}
+   acts.push(r);idx.set(key(r.ts),r);added++;
+  }
+  if(++seen%25===0){info(`Import… ${seen} sorties lues, ${tracks} tracés enregistrés`);await sleep(0)}
+  if(seen%200===0)save();
+ };
  for(const f of files){
   if(f.size>MAX_FILE_BYTES){info('Fichier trop volumineux ignoré : '+f.name);continue}
   info('Lecture de '+f.name+'…');
-  try{await handle(f.name,await f.arrayBuffer(),found,0)}catch{info('Fichier illisible : '+f.name)}
- }
- const idx=new Map(acts.map(a=>[key(a.ts),a]));let added=0,skipped=0,upd=0;
- for(const raw of found){
-  const r=sanitizeActivity({...raw,n:raw.name,t:raw.sport});
-  if(!r){skipped++;continue}
-  const ex=idx.get(key(r.ts));
-  if(ex){if(r.src==='j'&&ex.src!=='j'){ex.n=r.n;ex.t=r.t;ex.km=r.km;ex.s=r.s;ex.src='j'}
-   if(fill(ex,r))upd++;else skipped++;continue}
-  acts.push(r);idx.set(key(r.ts),r);added++;
+  try{await handle(f.name,await f.arrayBuffer(),sink,0)}catch{info('Fichier illisible : '+f.name)}
  }
  save();boot();
- info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). Recherche des lieux et météo…`);
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch{}
+ info(`${added} sortie(s) ajoutée(s), ${upd} complétée(s), ${tracks} tracé(s) enregistré(s), ${skipped} ignorée(s) (sans GPS ou déjà présentes). Recherche des lieux et météo…`);
  await placeAll();$('imp').disabled=false;types();render();
 }
 
-function resolveBestTrack(a){
+async function resolveBestTrack(a){
  if(Array.isArray(a.trk)&&a.trk.length>1)return a.trk;
+ if((a.tn||0)>1){const t=await getTrack(a.ts);if(t&&t.length>1)return t}
  const targetKey=key(a.ts);
- let best=Array.isArray(a.trk)?a.trk:null;
+ let bestTs=null,bestN=0;
  for(const other of acts){
-  if(other===a||!Array.isArray(other.trk)||other.trk.length<2)continue;
+  if(other===a||!((other.tn||0)>1))continue;
   const sameTime=Math.abs(other.ts-a.ts)<=60||key(other.ts)===targetKey;
   const sameStart=Math.abs(other.lat-a.lat)<0.005&&Math.abs(other.lng-a.lng)<0.005;
-  if(sameTime||(sameStart&&Math.abs(other.ts-a.ts)<=3600)){
-   if(!best||other.trk.length>best.length)best=other.trk;
-  }
+  if((sameTime||(sameStart&&Math.abs(other.ts-a.ts)<=3600))&&other.tn>bestN){bestN=other.tn;bestTs=other.ts}
  }
- return best;
+ return bestTs==null?null:await getTrack(bestTs);
 }
 
 /* ---- Fiche détaillée (DOM pur sans innerHTML) ---- */
@@ -725,7 +798,7 @@ async function openDetail(ts){
  for(const [k,v] of rows)dl.append(el('dt',{text:k}),el('dd',{text:v}));
  body.append(dl);
 
- const bestTrk=resolveBestTrack(a);
+ const bestTrk=await resolveBestTrack(a);
  const hasFullTrack=Array.isArray(bestTrk)&&bestTrk.length>1;
  destroyDetailMap();
  if(hasFullTrack)body.append(el('div',{id:'dmap'}));
@@ -1525,8 +1598,9 @@ document.addEventListener('keydown',e=>{
  window.addEventListener('orientationchange',onResize);
 }
 $('imp').onclick=$('imp2').onclick=()=>$('file').click();
+migrateTracks().catch(()=>{});
 $('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
-$('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();boot();info('')}};
+$('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur cet appareil ?')){acts=[];geo=Object.create(null);save();clearTracks();boot();info('')}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:'./'});
 boot();placeAll().then(()=>{types();render()});
 </script></body></html>
