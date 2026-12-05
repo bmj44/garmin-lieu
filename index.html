@@ -46,7 +46,8 @@
  li small{display:block;color:#cfcfd7;margin-top:.12rem}
  .r{text-align:right;white-space:nowrap;color:#f7f7fe;font-weight:600}
  .r small{font-weight:400;color:#c0c0c8}
- #map{height:65vh;border-radius:11px;border:1px solid rgba(252,76,2,.32);display:none;overflow:hidden}
+ #map{height:65vh;border-radius:11px;border:1px solid rgba(252,76,2,.32);display:none;overflow:hidden;touch-action:none}
+ #dmap{touch-action:none}
  .hide{display:none!important}
  .help{background:linear-gradient(155deg,#171718 0%,#291911 100%);border:1px solid rgba(252,76,2,.28);border-radius:12px;padding:1.05rem;color:#f6f6fd}
  .help code{background:rgba(252,76,2,.12);color:#ff8a50;padding:.12rem .35rem;border-radius:5px}
@@ -671,7 +672,7 @@ async function placeAll(){
   const wx=await fetchWeather(a);
   if(wx){a.wx=wx;a.wxd=1}
   else if((Date.now()/1000-a.ts)>86400*10){a.wxd=1}
-  if(++m%10===0){info(`Récupération météo… ${m}/${todoWx.length}`);save();render()}
+  if(++m%10===0){info(`Récupération météo… ${m}/${todoWx.length}`);save()}
   await sleep(120);
  }};
  if(todoWx.length){
@@ -793,7 +794,7 @@ async function openDetail(ts){
  const a=acts.find(x=>x.ts===ts);if(!a)return;
  if(!a.wx&&!a.wxd){
   const wx=await fetchWeather(a);
-  if(wx){a.wx=wx;a.wxd=1;save();render()}
+  if(wx){a.wx=wx;a.wxd=1;save()}
  }
  const run=RUN.test(a.t);
  const bestTrk=await resolveBestTrack(a);
@@ -1539,13 +1540,16 @@ function render(){
  if(view==='map')drawMap(r);
  else if(view==='progress')drawProgress(r);
 }
+let userZoomedMap=false,lastMapSig='';
+const getMapDataSig=r=>r.map(a=>`${a.ts}:${a.lat},${a.lng}`).join('|');
 function drawMap(r){
- if(!map){map=L.map('map',{preferCanvas:true});
+ if(!map){map=L.map('map',{preferCanvas:false});
   const base=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}).addTo(map);
   const fallback=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap contributors, SRTM | © OpenTopoMap'});
   let errCount=0;
   base.on('tileerror',()=>{errCount++;if(errCount>=4&&!map.hasLayer(fallback)){map.removeLayer(base);fallback.addTo(map)}});
-  layer=L.layerGroup().addTo(map)}
+  layer=L.layerGroup().addTo(map);
+  map.on('zoomstart dragstart',()=>{userZoomedMap=true})}
  layer.clearLayers();
  r.forEach(a=>{
   const wxTxt=formatWeatherShort(a.wx);
@@ -1565,8 +1569,15 @@ function drawMap(r){
   L.circleMarker([a.lat,a.lng],{radius:6,color:'#fc4c02',fillColor:'#ff7a3d',fillOpacity:.85,weight:2})
    .bindPopup(pop).addTo(layer);
  });
- map.invalidateSize();
- if(r.length)map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});else map.setView([46.6,2.4],5);
+ map.invalidateSize({animate:false});
+ const sig=getMapDataSig(r);
+ const dataChanged=sig!==lastMapSig;
+ lastMapSig=sig;
+ if(!r.length){userZoomedMap=false;map.setView([46.6,2.4],5);return}
+ if(dataChanged||!userZoomedMap){
+  userZoomedMap=false;
+  map.fitBounds(L.latLngBounds(r.map(a=>[a.lat,a.lng])).pad(.15),{maxZoom:14});
+ }
 }
 function syncPeriodUi(){
  document.querySelectorAll('[data-p]').forEach(b=>{
@@ -1669,7 +1680,7 @@ document.addEventListener('keydown',e=>{
 });
 {
  const mq=window.matchMedia('(max-width:640px)');
- const onMq=()=>{if(!$('app').classList.contains('hide'))render()};
+ const onMq=()=>{if($('app').classList.contains('hide'))return;if(view==='map'){if(map)map.invalidateSize({animate:false});return}render()};
  if(mq.addEventListener)mq.addEventListener('change',onMq);else if(mq.addListener)mq.addListener(onMq);
  let rzT;
  const onResize=()=>{clearTimeout(rzT);rzT=setTimeout(()=>{try{if(map)map.invalidateSize();if(dmap)dmap.invalidateSize()}catch{}},200)};
