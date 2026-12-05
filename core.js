@@ -46,6 +46,7 @@
   function label(k) {
     k = normKey(k);
     if (Object.prototype.hasOwnProperty.call(LABELS, k)) return LABELS[k];
+    if (k.includes('trail') && !k.includes('snowshoe')) return 'Trail';
     return k ? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ') : 'Autre';
   }
 
