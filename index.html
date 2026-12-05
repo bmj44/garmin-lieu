@@ -769,7 +769,13 @@ async function resolveBestTrack(a){
 /* ---- Fiche détaillée (DOM pur sans innerHTML) ---- */
 const RUN=/running|walking|hiking/;
 const pace=(s,km)=>{const sp=s/km,m=Math.floor(sp/60),r=Math.round(sp%60);return r===60?`${m+1}:00`:`${m}:${String(r).padStart(2,'0')}`};
-const ms=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+const ms=s=>{
+ const tot=Math.max(0,Math.round(Number(s)||0));
+ const h=Math.floor(tot/3600);
+ const m=Math.floor((tot%3600)/60);
+ const sec=tot%60;
+ return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+};
 /* ---- Carte du tracé dans la fiche ---- */
 let dmap=null;
 function destroyDetailMap(){if(dmap){dmap.remove();dmap=null}}
