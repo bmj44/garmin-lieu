@@ -151,7 +151,7 @@
 
  @media (max-width:640px){
   header{padding:calc(.55rem + env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) .6rem max(.75rem,env(safe-area-inset-left));gap:.45rem}
-  h1{font-size:1.02rem;line-height:1.25;flex:1 1 100%}
+  .hd-brand{flex:1 1 100%} h1{font-size:1.02rem;line-height:1.25}
   .hd-actions{width:100%;flex-wrap:nowrap;gap:.4rem}
   .hd-sort{flex:1 1 auto;min-width:0}
   .hd-sort-lbl{display:none}
@@ -209,8 +209,10 @@
 
   /* Fiche d'une sortie : panneau plein largeur ancré en bas */
   dialog{width:100%;max-width:100%;margin:auto 0 0 0;border-radius:18px 18px 0 0;border-bottom:0;
-   max-height:92dvh;overflow:auto;overscroll-behavior:contain;
-   padding:1rem max(1rem,env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
+   max-height:94dvh;overflow:hidden;
+   padding:0}
+  .det-body{padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
+  .det-map-hero{height:40dvh;min-height:230px}
   dialog h2{font-size:1.08rem;overflow-wrap:anywhere}
   dl{gap:.4rem .8rem;font-size:.95rem}
   #dmap{height:clamp(14rem,36dvh,22rem)}
@@ -238,9 +240,42 @@
  .pop-go{display:block;width:100%;margin-top:.55rem;padding:.5rem .75rem;min-height:40px;font:600 .9rem system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#c93a00 0%,#fc4c02 150%);border:1px solid #fc4c02;border-radius:9px;cursor:pointer}
  .pop-go:hover{background:#e04400;border-color:#e04400}
  .leaflet-popup-content{line-height:1.4}
+
+ .hd-brand{display:flex;align-items:center;gap:.65rem;min-width:0}
+ .hd-logo{width:44px;height:44px;object-fit:contain;background:#ffffff;border-radius:11px;padding:2px;flex-shrink:0;border:1px solid rgba(252,76,2,.5);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+
+ /* ===== Fiche détaillée inspirée de l'aperçu (carte en haut + résumé minimal) ===== */
+ dialog.detail-sheet{padding:0;overflow:hidden;max-width:34rem;border-radius:18px;background:#141416;border:1px solid rgba(252,76,2,.38)}
+ .det-wrap{display:flex;flex-direction:column;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
+ .det-map-hero{position:relative;width:100%;height:280px;background:#1b1b1f;flex-shrink:0}
+ .det-map-hero #dmap{height:100%;width:100%;margin:0;border:0;border-radius:0}
+ .det-map-hero.no-trk{height:auto;background:linear-gradient(135deg,#1d1613 0%,#2b1810 100%);padding:.75rem 1rem;border-bottom:1px solid rgba(252,76,2,.22)}
+ .det-top-bar{position:absolute;top:.75rem;left:.75rem;right:.75rem;z-index:1000;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+ .det-map-hero.no-trk .det-top-bar{position:static;pointer-events:auto}
+ .det-fab{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:40px;padding:0 .9rem;border-radius:999px;background:rgba(20,20,22,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#ffffff;border:1px solid rgba(255,255,255,.18);font-size:.86rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+ .det-fab.icon-only{width:40px;padding:0;font-size:1.25rem;line-height:1}
+ .det-fab:hover{background:#fc4c02;border-color:#fc4c02;color:#ffffff}
+ .det-body{position:relative;margin-top:-14px;border-radius:18px 18px 0 0;background:linear-gradient(180deg,#18181b 0%,#141415 100%);padding:.85rem 1.15rem 1.15rem;z-index:500;box-shadow:0 -6px 20px rgba(0,0,0,.45)}
+ .det-map-hero.no-trk + .det-body{margin-top:0;border-radius:0;box-shadow:none}
+ .det-handle{width:36px;height:4px;border-radius:999px;background:rgba(255,255,255,.22);margin:0 auto .75rem}
+ .det-meta-row{display:flex;align-items:center;gap:.65rem;margin-bottom:.55rem}
+ .det-avatar{width:40px;height:40px;border-radius:999px;background:#ffffff;padding:2px;object-fit:contain;border:1px solid rgba(252,76,2,.55);flex-shrink:0}
+ .det-meta-txt{min-width:0;font-size:.82rem;color:#c4c4cc;line-height:1.35}
+ .det-meta-sport{font-weight:600;color:#f4f4fa;font-size:.88rem}
+ .det-title{font-size:1.35rem;font-weight:700;color:#ffffff;margin:0 0 .25rem;line-height:1.25}
+ .det-wx{font-size:.86rem;color:#b8b8c2;margin:0 0 .95rem}
+ .det-stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:.9rem .75rem;padding:.9rem 0;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09);text-align:center}
+ .det-stat{display:flex;flex-direction:column;align-items:center;justify-content:center}
+ .det-stat-lbl{font-size:.76rem;color:#a8a8b3;margin-bottom:.12rem}
+ .det-stat-val{font-size:1.2rem;font-weight:700;color:#ffffff;letter-spacing:-.01em}
+ .det-footer-note{font-size:.76rem;color:#9e9ea9;margin:.7rem 0 0;text-align:center;line-height:1.35}
+
 </style></head><body>
 <header>
- <h1>Un jour j'ai commencé à courir...</h1>
+ <div class="hd-brand">
+  <img src="logo-les-touches.png" alt="Les Touches Running" class="hd-logo">
+  <h1>Un jour j'ai commencé à courir...</h1>
+ </div>
  <div class="hd-actions">
   <div class="hd-sort" aria-label="Tri des sorties">
    <span class="hd-sort-lbl">Trier</span>
@@ -321,13 +356,8 @@
  <div id="info" role="status"></div>
  <footer><button id="clear" class="hide">Effacer toutes les données de cet appareil</button></footer>
 </main>
-<dialog id="dlg">
- <div id="dbody"></div>
- <div class="dlg-actions">
-  <button type="button" id="exp-garmin">Exporter vers Garmin (.gpx)</button>
-  <form method="dialog"><button class="main">Fermer</button></form>
- </div>
- <p id="dnote" class="dlg-note"></p>
+<dialog id="dlg" class="detail-sheet">
+ <div id="dbody" class="det-wrap"></div>
 </dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -765,50 +795,95 @@ async function openDetail(ts){
   const wx=await fetchWeather(a);
   if(wx){a.wx=wx;a.wxd=1;save();render()}
  }
- const run=RUN.test(a.t),rows=[];
- rows.push(['Date',new Date(a.ts*1000).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'})]);
- const grp=sportGroup(a.t),lbl=label(a.t);
- rows.push(['Sport',grp!==lbl?`${grp} — ${lbl}`:lbl]);
- const lieu=[a.c,(a.cp||'').split(/[ -]/)[0]].filter(Boolean).join(' ')+(a.dc?` (${a.dn}, ${a.dc})`:(a.dn||a.p?` (${[a.dn,a.p].filter(Boolean).join(', ')})`:''));
- rows.push(['Lieu de départ',lieu||'Inconnu']);
- if(a.wx){
-  const cond=a.wx.c!=null?wmoLabel(a.wx.c):null;
-  const wxParts=[];
-  if(cond)wxParts.push(cond);
-  if(a.wx.t!=null)wxParts.push(`${a.wx.t} °C`);
-  if(wxParts.length)rows.push(['Météo',wxParts.join(', ')]);
-  if(a.wx.w!=null)rows.push(['Vent',`${a.wx.w} km/h`]);
-  if(a.wx.pr!=null&&a.wx.pr>0)rows.push(['Précipitations',`${a.wx.pr} mm`]);
-  if(a.wx.h!=null)rows.push(['Humidité',`${a.wx.h} %`]);
- }
- rows.push(['Distance',a.km+' km']);
- rows.push([a.el&&a.el>a.s+30?'Temps en mouvement':'Durée',hm(a.s)]);
- if(a.el&&a.el>a.s+30)rows.push(['Temps écoulé',hm(a.el)]);
- if(a.km&&a.s)rows.push(run?['Allure moyenne',pace(a.s,a.km)+' /km']:['Vitesse moyenne',(a.km/(a.s/3600)).toFixed(1)+' km/h']);
- if(a.asc!=null)rows.push(['Dénivelé positif','+'+a.asc+' m']);
- if(a.desc!=null)rows.push(['Dénivelé négatif','−'+a.desc+' m']);
- if(a.hr!=null)rows.push(['Fréquence cardiaque moyenne',a.hr+' bpm']);
- if(a.hrmax!=null)rows.push(['Fréquence cardiaque max',a.hrmax+' bpm']);
- if(a.cal!=null)rows.push(['Calories',a.cal+' kcal']);
-
- const body=$('dbody');
- body.replaceChildren();
- body.append(el('h2',{text:a.n||label(a.t)}));
- const dl=el('dl');
- for(const [k,v] of rows)dl.append(el('dt',{text:k}),el('dd',{text:v}));
- body.append(dl);
-
+ const run=RUN.test(a.t);
  const bestTrk=await resolveBestTrack(a);
  const hasFullTrack=Array.isArray(bestTrk)&&bestTrk.length>1;
  destroyDetailMap();
- if(hasFullTrack)body.append(el('div',{id:'dmap'}));
 
+ const body=$('dbody');
+ body.replaceChildren();
+
+ // 1. Carte en haut (hero) avec bouton retour (<) et export GPX
+ const closeBtn=el('button',{type:'button',class:'det-fab icon-only','aria-label':'Fermer',title:'Fermer',text:'‹'});
+ closeBtn.onclick=()=>$('dlg').close();
+
+ const expBtn=el('button',{type:'button',class:'det-fab',text:'↓ GPX',title:'Exporter vers Garmin (.gpx)'});
+ const topBar=el('div',{class:'det-top-bar'},[closeBtn,expBtn]);
+
+ const heroChildren=[topBar];
+ if(hasFullTrack)heroChildren.push(el('div',{id:'dmap'}));
+ const hero=el('div',{class:hasFullTrack?'det-map-hero':'det-map-hero no-trk'},heroChildren);
+ body.append(hero);
+
+ // 2. Carte inférieure minimaliste style Strava
+ const grp=sportGroup(a.t),lbl=label(a.t);
+ const sportText=grp!==lbl?`${grp} · ${lbl}`:lbl;
+ const dateStr=new Date(a.ts*1000).toLocaleString('fr-FR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ const cityStr=[a.c,a.dn].filter(Boolean).join(', ');
+ const metaSub=[dateStr,cityStr].filter(Boolean).join(' · ');
+
+ const metaRow=el('div',{class:'det-meta-row'},[
+  el('img',{src:'logo-les-touches.png',alt:'Les Touches Running',class:'det-avatar'}),
+  el('div',{class:'det-meta-txt'},[
+   el('div',{class:'det-meta-sport',text:sportText}),
+   el('div',{text:metaSub})
+  ])
+ ]);
+
+ const titleEl=el('h2',{class:'det-title',text:a.n||lbl});
+
+ // Ligne météo concise sous le titre
+ let wxLine='';
+ if(a.wx){
+  const parts=[];
+  const cond=a.wx.c!=null?wmoLabel(a.wx.c):null;
+  if(cond)parts.push(cond);
+  if(a.wx.t!=null)parts.push(`${a.wx.t}°C`);
+  if(a.wx.h!=null)parts.push(`Humidité ${a.wx.h}%`);
+  if(a.wx.w!=null)parts.push(`Vent ${a.wx.w} km/h`);
+  if(a.wx.pr!=null&&a.wx.pr>0)parts.push(`Pluie ${a.wx.pr} mm`);
+  wxLine=parts.join(', ');
+ }
+
+ // Grille 2 colonnes minimaliste (6 indicateurs essentiels)
+ const stats=[];
+ stats.push(['Distance',`${Number(a.km||0).toFixed(2).replace('.',',')} km`]);
+ if(a.km&&a.s){
+  stats.push(run
+   ?['Allure moyenne',`${pace(a.s,a.km)} /km`]
+   :['Vitesse moyenne',`${(a.km/(a.s/3600)).toFixed(1).replace('.',',')} km/h`]);
+ }else{
+  stats.push([run?'Allure moyenne':'Vitesse moyenne','—']);
+ }
+ const durSec=a.el&&a.el>a.s+30?a.s:a.s;
+ stats.push(['Durée de déplacement',ms(durSec)]);
+ stats.push(['Dénivelé positif',a.asc!=null?`${Math.round(a.asc)} m`:'—']);
+ if(a.cal!=null)stats.push(['Calories',`${Math.round(a.cal)} kcal`]);
+ if(a.hr!=null)stats.push(['Fréquence cardiaque moy.',`${Math.round(a.hr)} bpm`]);
+ else if(a.hrmax!=null)stats.push(['Fréquence cardiaque max',`${Math.round(a.hrmax)} bpm`]);
+
+ const statsGrid=el('div',{class:'det-stats-grid'},stats.map(([k,v])=>
+  el('div',{class:'det-stat'},[
+   el('span',{class:'det-stat-lbl',text:k}),
+   el('span',{class:'det-stat-val',text:v})
+  ])
+ ));
+
+ const sheetChildren=[
+  el('div',{class:'det-handle'}),
+  metaRow,
+  titleEl,
+  wxLine?el('p',{class:'det-wx',text:wxLine}):null,
+  statsGrid
+ ];
+
+ // Tours repliables si présents
  const hasLaps=Array.isArray(a.laps)&&a.laps.length>0;
  if(hasLaps){
   const tbl=el('table',{},[
    el('thead',{},[el('tr',{},[
     el('th',{text:'Tour'}),el('th',{text:'Distance'}),el('th',{text:'Durée'}),
-    el('th',{text:run?'Allure':'Vitesse'}),el('th',{text:'FC moy.'})
+    el('th',{text:run?'Allure':'Vitesse'}),el('th',{text:'FC'})
    ])]),
    el('tbody',{},a.laps.map((l,i)=>el('tr',{},[
     el('td',{text:i+1}),
@@ -818,30 +893,33 @@ async function openDetail(ts){
     el('td',{text:l[2]!=null?l[2]:''})
    ])))
   ]);
-  const det=el('details',{class:'laps-det'},[
+  sheetChildren.push(el('details',{class:'laps-det'},[
    el('summary',{text:`Détail des tours (${a.laps.length})`}),
    tbl
-  ]);
-  body.append(det);
+  ]));
  }
- const poor=a.asc==null&&a.hr==null&&a.cal==null&&!hasLaps;
- if(poor)body.append(el('p',{text:'Pas de détails enregistrés pour cette sortie. Réimporte son fichier (.fit, ou l’export complet) pour les ajouter.'}));
- const expBtn=$('exp-garmin');
- const noteEl=$('dnote');
- const defaultNote=hasFullTrack
-  ?'Fichier GPX prêt avec la trace complète ('+bestTrk.length+' points <trkpt>) : importe-le dans Garmin Connect (Parcours / Entraînement) ou copie-le dans GARMIN/NewFiles.'
-  :'Aucun tracé détaillé enregistré pour cette sortie : seul le point de départ sera exporté. Réimporte le fichier .fit ou .gpx de la sortie pour inclure tout le tracé.';
- noteEl.textContent=defaultNote;
+
+ const noteEl=el('p',{
+  class:'det-footer-note',
+  text:hasFullTrack
+   ?`Tracé GPS complet (${bestTrk.length} pts) · Clique sur « ↓ GPX » pour exporter`
+   :'Aucun tracé GPS détaillé enregistré pour cette sortie'
+ });
+ sheetChildren.push(noteEl);
+
+ const sheet=el('div',{class:'det-body'},sheetChildren);
+ body.append(sheet);
+
  expBtn.onclick=()=>{
   try{
    if(typeof buildGpx!=='function'){
-    noteEl.textContent='Erreur : fonction buildGpx absente (vérifie que core.js à jour est bien chargé).';
+    noteEl.textContent='Erreur : fonction buildGpx absente.';
     return;
    }
    const actForExport=hasFullTrack?{...a,trk:bestTrk}:a;
    const gpx=buildGpx(actForExport);
    if(!gpx){
-    noteEl.textContent='Impossible de générer le GPX : coordonnées GPS manquantes sur cette sortie.';
+    noteEl.textContent='Impossible de générer le GPX : coordonnées GPS manquantes.';
     return;
    }
    const ptCount=(gpx.match(/<trkpt /g)||[]).length;
@@ -858,15 +936,16 @@ async function openDetail(ts){
    link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
    link.remove();
    setTimeout(()=>URL.revokeObjectURL(url),4000);
-   noteEl.textContent=`Export lancé : ${fileName} (${ptCount} point(s) <trkpt>, ${Math.max(1,Math.round(blob.size/1024))} Ko).`;
+   noteEl.textContent=`Exporté : ${fileName} (${ptCount} pts)`;
   }catch(err){
    noteEl.textContent='Échec de l’export : '+(err&&err.message?err.message:'erreur inconnue');
   }
  };
+
  $('dlg').showModal();
  if(hasFullTrack){
   drawDetailMap(bestTrk);
-  setTimeout(()=>{if(dmap){dmap.invalidateSize();dmap.fitBounds(L.polyline(bestTrk.map(p=>[p[0],p[1]])).getBounds().pad(.1))}},250);
+  setTimeout(()=>{if(dmap){dmap.invalidateSize();dmap.fitBounds(L.polyline(bestTrk.map(p=>[p[0],p[1]])).getBounds().pad(.12))}},250);
  }
 }
 $('list').addEventListener('click',e=>{const li=e.target.closest('li[data-ts]');if(li)openDetail(Number(li.dataset.ts))});

@@ -4,7 +4,7 @@
   const SEMI = 180 / 2147483648, FIT_EPOCH = 631065600;
   const LABELS = {
     running: 'Course à pied', street_running: 'Course sur route', trail_running: 'Trail',
-    treadmill_running: 'Tapis de course', track_running: 'Trail', ultra_run: 'Ultra-trail',
+    treadmill_running: 'Tapis de course', track_running: 'Piste', ultra_run: 'Ultra-trail',
     cycling: 'Vélo', road_biking: 'Vélo de route', mountain_biking: 'VTT', gravel_cycling: 'Gravel',
     indoor_cycling: 'Vélo en salle', virtual_ride: 'Vélo virtuel', e_bike_fitness: 'Vélo électrique',
     e_bike_mountain: 'VTT électrique', cyclocross: 'Cyclo-cross',

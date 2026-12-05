@@ -1,12 +1,13 @@
 'use strict';
 
-const CACHE_NAME = 'garmin-lieu-v29';
+const CACHE_NAME = 'garmin-lieu-v30';
 const ASSETS = [
   './',
   './core.js',
   './manifest.webmanifest',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './logo-les-touches.png'
 ];
 
 self.addEventListener('install', event => {
