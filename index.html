@@ -256,6 +256,10 @@
  .det-fab{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:40px;padding:0 .9rem;border-radius:999px;background:rgba(20,20,22,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#ffffff;border:1px solid rgba(255,255,255,.18);font-size:.86rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.45)}
  .det-fab.icon-only{width:40px;padding:0;font-size:1.25rem;line-height:1}
  .det-fab:hover{background:#fc4c02;border-color:#fc4c02;color:#ffffff}
+ .det-map-hero .leaflet-top.leaflet-left{top:50%;transform:translateY(-50%)}
+ .det-map-hero .leaflet-top.leaflet-left .leaflet-control-zoom{margin-top:0;margin-left:.75rem;border:1px solid rgba(255,255,255,.18);border-radius:10px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+ .det-map-hero .leaflet-control-zoom a{background:rgba(20,20,22,.88);color:#ffffff;border-bottom:1px solid rgba(255,255,255,.15)}
+ .det-map-hero .leaflet-control-zoom a:hover{background:#fc4c02;color:#ffffff}
  .det-body{position:relative;margin-top:-14px;border-radius:18px 18px 0 0;background:linear-gradient(180deg,#18181b 0%,#141415 100%);padding:.85rem 1.15rem 1.15rem;z-index:500;box-shadow:0 -6px 20px rgba(0,0,0,.45)}
  .det-map-hero.no-trk + .det-body{margin-top:0;border-radius:0;box-shadow:none}
  .det-handle{width:36px;height:4px;border-radius:999px;background:rgba(255,255,255,.22);margin:0 auto .75rem}
@@ -811,7 +815,7 @@ async function openDetail(ts){
  body.replaceChildren();
 
  // 1. Carte en haut (hero) avec bouton retour (<) et export GPX
- const closeBtn=el('button',{type:'button',class:'det-fab icon-only','aria-label':'Fermer',title:'Fermer',text:'‹'});
+ const closeBtn=el('button',{type:'button',class:'det-fab icon-only','aria-label':'Fermer la fenêtre',title:'Fermer',text:'✕'});
  closeBtn.onclick=()=>$('dlg').close();
 
  const expBtn=el('button',{type:'button',class:'det-fab',text:'↓ GPX',title:'Exporter vers Garmin (.gpx)'});
