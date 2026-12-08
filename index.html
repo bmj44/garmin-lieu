@@ -278,10 +278,11 @@
  .det-footer-note{font-size:.76rem;color:#475569;margin:.7rem 0 0;text-align:center;line-height:1.35}
 
  /* Mode plein écran type Maps pour la carte d'une activité */
+ dialog.detail-sheet.is-map-fs{max-width:100vw;width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}
  .det-wrap.map-fs-active{overflow:hidden;max-height:100dvh;height:100dvh}
  .det-wrap.map-fs-active .det-body{display:none}
  .det-map-hero.is-fullscreen{position:fixed;inset:0;width:100vw;height:100dvh;max-height:100dvh;z-index:2000;border-radius:0}
- .det-map-hero.is-fullscreen #dmap{width:100%;height:100%;margin:0;border:0;border-radius:0}
+ .det-map-hero.is-fullscreen #dmap{width:100%;height:100%;margin:0;border:0;border-radius:0;cursor:grab}
  .det-map-hero.is-fullscreen .det-top-bar{top:calc(.75rem + env(safe-area-inset-top));left:calc(.75rem + env(safe-area-inset-left));right:calc(.75rem + env(safe-area-inset-right))}
  .det-back-act{background:linear-gradient(135deg,#3898ec 0%,#68b9f8 150%)!important;color:#f8fbff!important;border-color:#3898ec!important}
  .det-back-act:hover{background:linear-gradient(135deg,#2584d8 0%,#4da8f2 150%)!important}
@@ -793,21 +794,36 @@ const ms=s=>{
 };
 /* ---- Carte du tracé dans la fiche + plein écran ---- */
 let dmap=null,dmapFull=false,dmapTrk=null,dmapSyncUi=null;
-function destroyDetailMap(){if(dmap){dmap.remove();dmap=null}dmapFull=false;dmapTrk=null;dmapSyncUi=null}
+function destroyDetailMap(){
+ if(dmap){
+  try{dmap.off();dmap.remove()}catch{}
+  dmap=null;
+ }
+ dmapFull=false;
+ dmapTrk=null;
+ dmapSyncUi=null;
+ const dlg=$('dlg');
+ if(dlg)dlg.classList.remove('is-map-fs');
+}
 function fitDetailMap(pad=.12){
  if(!dmap||!Array.isArray(dmapTrk)||dmapTrk.length<2)return;
- dmap.invalidateSize({animate:false});
- dmap.fitBounds(L.polyline(dmapTrk.map(p=>[p[0],p[1]])).getBounds().pad(pad));
+ try{
+  dmap.invalidateSize({animate:false});
+  dmap.fitBounds(L.polyline(dmapTrk.map(p=>[p[0],p[1]])).getBounds().pad(pad));
+ }catch{}
 }
 function setDetailMapFullscreen(next){
  if(!dmap)return;
  dmapFull=Boolean(next);
+ const dlg=$('dlg');
  const hero=$('dbody')?.querySelector('.det-map-hero');
  const wrap=$('dbody');
+ if(dlg)dlg.classList.toggle('is-map-fs',dmapFull);
  if(hero)hero.classList.toggle('is-fullscreen',dmapFull);
  if(wrap)wrap.classList.toggle('map-fs-active',dmapFull);
  if(typeof dmapSyncUi==='function')dmapSyncUi(dmapFull);
- setTimeout(()=>fitDetailMap(dmapFull?.08:.12),120);
+ requestAnimationFrame(()=>fitDetailMap(dmapFull?.08:.12));
+ setTimeout(()=>fitDetailMap(dmapFull?.08:.12),160);
 }
 function drawDetailMap(trk){
  const box=$('dmap');
@@ -828,9 +844,16 @@ function drawDetailMap(trk){
  dmap.fitBounds(line.getBounds().pad(.1));
 }
 $('dlg').addEventListener('close',destroyDetailMap);
+$('dlg').addEventListener('cancel',e=>{
+ if(dmapFull){
+  e.preventDefault();
+  setDetailMapFullscreen(false);
+ }
+});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&dmapFull){
   e.preventDefault();
+  e.stopImmediatePropagation();
   setDetailMapFullscreen(false);
  }
 },true);
@@ -848,9 +871,16 @@ async function openDetail(ts){
  const body=$('dbody');
  body.replaceChildren();
 
- // 1. Carte en haut (hero) : clic plein écran, retour vers activité et export GPX
+ // 1. Carte en haut (hero) : clic plein écran, croix/retour vers activité en plein écran, fermeture sinon
  const closeBtn=el('button',{type:'button',class:'det-fab icon-only','aria-label':'Fermer la fenêtre',title:'Fermer',text:'✕'});
- closeBtn.onclick=()=>$('dlg').close();
+ closeBtn.onclick=e=>{
+  e.stopPropagation();
+  if(dmapFull){
+   setDetailMapFullscreen(false);
+   return;
+  }
+  $('dlg').close();
+ };
 
  const backActBtn=el('button',{type:'button',class:'det-fab det-back-act hide','aria-label':'Revenir aux détails de l’activité',title:'Revenir à l’activité',text:'← Activité'});
  backActBtn.onclick=e=>{e.stopPropagation();setDetailMapFullscreen(false)};
@@ -865,6 +895,8 @@ async function openDetail(ts){
 
  dmapSyncUi=isFs=>{
   backActBtn.classList.toggle('hide',!isFs);
+  closeBtn.setAttribute('aria-label',isFs?'Quitter le plein écran et revenir à l’activité':'Fermer la fenêtre');
+  closeBtn.title=isFs?'Revenir à l’activité':'Fermer';
  };
 
  const heroChildren=[topBar];
@@ -999,7 +1031,7 @@ async function openDetail(ts){
   }
  };
 
- $('dlg').showModal();
+ if(!$('dlg').open)$('dlg').showModal();
  if(hasFullTrack){
   drawDetailMap(bestTrk);
   setTimeout(()=>fitDetailMap(.12),250);
