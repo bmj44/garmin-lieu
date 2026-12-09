@@ -823,6 +823,20 @@ function drawDetailMap(trk){
  dmap.fitBounds(line.getBounds().pad(.1));
 }
 $('dlg').addEventListener('close',destroyDetailMap);
+
+function openInMainMap(a){
+ if(!a||!validLatLng(a.lat,a.lng))return;
+ $('dlg').close();
+ setView('map');
+ userZoomedMap=true;
+ setTimeout(()=>{
+  if(map){
+   map.invalidateSize({animate:false});
+   map.setView([a.lat,a.lng],14);
+  }
+ },120);
+}
+
 async function openDetail(ts){
  const a=acts.find(x=>x.ts===ts);if(!a)return;
  if(!a.wx&&!a.wxd){
@@ -837,14 +851,18 @@ async function openDetail(ts){
  const body=$('dbody');
  body.replaceChildren();
 
- const closeBtn=el('button',{type:'button',class:'det-fab icon-only','aria-label':'Fermer la fenêtre',title:'Fermer',text:'✕'});
+ const closeBtn=el('button',{type:'button',class:'det-fab icon-only','aria-label':'Fermer et revenir à la sortie',title:'Fermer',text:'✕'});
  closeBtn.onclick=()=>$('dlg').close();
 
+ const mapViewBtn=el('button',{type:'button',class:'det-fab',text:'🗺 Carte',title:'Ouvrir cette sortie en mode Carte'});
+ mapViewBtn.onclick=()=>openInMainMap(a);
+
  const expBtn=el('button',{type:'button',class:'det-fab',text:'↓ GPX',title:'Exporter vers Garmin (.gpx)'});
- const topBar=el('div',{class:'det-top-bar'},[closeBtn,expBtn]);
+ const rightBtns=el('div',{style:'display:inline-flex;gap:.4rem;pointer-events:auto'},[mapViewBtn,expBtn]);
+ const topBar=el('div',{class:'det-top-bar'},[closeBtn,rightBtns]);
 
  const heroChildren=[topBar];
- if(hasFullTrack)heroChildren.push(el('div',{id:'dmap'}));
+ if(hasFullTrack)heroChildren.push(el('div',{id:'dmap',title:'Double-cliquer pour ouvrir en mode Carte'}));
  const hero=el('div',{class:hasFullTrack?'det-map-hero':'det-map-hero no-trk'},heroChildren);
  body.append(hero);
 
@@ -931,7 +949,7 @@ async function openDetail(ts){
  const noteEl=el('p',{
   class:'det-footer-note',
   text:hasFullTrack
-   ?`Tracé GPS complet (${bestTrk.length} pts) · Clique sur « ↓ GPX » pour exporter`
+   ?`Tracé GPS complet (${bestTrk.length} pts) · Double-clique sur la carte ou touche « 🗺 Carte » pour ouvrir en grand`
    :'Aucun tracé GPS détaillé enregistré pour cette sortie'
  });
  sheetChildren.push(noteEl);
@@ -974,6 +992,10 @@ async function openDetail(ts){
  $('dlg').showModal();
  if(hasFullTrack){
   drawDetailMap(bestTrk);
+  const mapBox=$('dmap');
+  if(mapBox){
+   mapBox.addEventListener('dblclick',e=>{e.stopPropagation();openInMainMap(a)});
+  }
   setTimeout(()=>{if(dmap){dmap.invalidateSize();dmap.fitBounds(L.polyline(bestTrk.map(p=>[p[0],p[1]])).getBounds().pad(.12))}},250);
  }
 }
@@ -1715,3 +1737,4 @@ $('clear').onclick=()=>{if(confirm('Effacer toutes les sorties enregistrées sur
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:'./'});
 boot();placeAll().then(()=>{types();render()});
 </script></body></html>
+```[cite: 2]
